@@ -103,7 +103,7 @@ export function Performance({a,t,ts,date,log,chart}){
 export function Athlete({report,a,data,t,avatar,ts,date,chart,log,admin,offline,task,busy,edit,transfer,close}){
  const [tab,set]=useState(0)
  const coach=data.coaches[a.c],bio={...a.bio,nationality:countryName(a.bio?.nationality,t('en','ar')),position:positionName(a.bio?.position,t('en','ar'))},health=a.health
- const actions=admin&&!offline
+ const actions=!!(admin||data.user.can_edit)&&!offline
  const tabs=[t('Performance','الأداء'),t('Details','البيانات'),t('Medical','الطبي')]
  function photo(e){const file=e.target.files[0];if(file)task(()=>upload(file,a.id,data.user.id));e.target.value=''}
  const info=(fields,values)=><dl className="facts">{fields.map(([k,en,ar])=><div key={k}><dt>{t(en,ar)}</dt><dd>{values[k]||'—'}</dd></div>)}</dl>
@@ -112,7 +112,7 @@ export function Athlete({report,a,data,t,avatar,ts,date,chart,log,admin,offline,
  {actions&&data.storage&&<label title={t('Change photo','تغيير الصورة')}><Camera/><input type="file" disabled={busy} aria-label="Upload portrait" accept="image/jpeg,image/png,image/webp" onChange={photo}/></label>}</div>
  <div><h2>{a.name}</h2><span>{[bio.number&&'#'+bio.number,bio.position,a.club].filter(Boolean).join(' · ')}</span><small>{t('Coach','المدرب')} · {coach?.name||t('Unassigned','بدون مدرب')}</small></div></div>
  {!offline&&<Share key={a.id+a.revision} a={a} t={t} uid={data.user.id} log={log} report={report}/>}
- {actions&&<div className="actions"><button disabled={busy} onClick={edit}><Pencil/>{t('Edit profile','تعديل الملف')}</button><button disabled={busy} onClick={transfer}><ArrowLeftRight/>{t('Transfer & access','النقل والصلاحيات')}</button><button disabled={busy} className="danger" onClick={async()=>{if(await ask(t('Delete '+a.name+'? The profile and results will move to Deleted players.','حذف '+a.name+'؟ هتقدر تسترجع الملف والنتائج من اللاعبين المحذوفين.')))task(async()=>{await api('athletes/'+a.id,{action:'delete',version:a.version,revision:a.revision},data.user.id);close()})}}><Trash2/>{t('Delete','حذف')}</button></div>}
+ {actions&&<div className="actions"><button disabled={busy} onClick={edit}><Pencil/>{t('Edit profile','تعديل الملف')}</button>{admin&&<><button disabled={busy} onClick={transfer}><ArrowLeftRight/>{t('Transfer & access','النقل والصلاحيات')}</button><button disabled={busy} className="danger" onClick={async()=>{if(await ask(t('Delete '+a.name+'? The profile and results will move to Deleted players.','حذف '+a.name+'؟ هتقدر تسترجع الملف والنتائج من اللاعبين المحذوفين.')))task(async()=>{await api('athletes/'+a.id,{action:'delete',version:a.version,revision:a.revision},data.user.id);close()})}}><Trash2/>{t('Delete','حذف')}</button></>}</div>}
  {!offline&&<div className="vitals">{[[t('Age','العمر'),age(bio.dob)],[t('Height · cm','الطول · سم'),bio.height],[t('Weight · kg','الوزن · كجم'),bio.weight],[t('Results','النتائج'),a.logs.length]].map(([label,v])=><div key={label}>{label}<strong>{v===''||v==null?'—':v}</strong></div>)}</div>}
  {offline?<button className="primary mt-3" onClick={()=>log(a.i)}><Plus/>{t('Log result','سجّل نتيجة')}</button>:<>
  <div className="athnav">{tabs.map((label,i)=>(i!==2||health)&&<button key={i} aria-pressed={i===tab} onClick={()=>set(i)}>{label}</button>)}</div>

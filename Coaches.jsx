@@ -42,6 +42,7 @@ export default function Coaches({data,people,t,avatar,task,busy,show,assign,crea
  {identity(coach,i)}
  <div className="summary">{badge(coach)}<span><Users/>{roster.length} {t(roster.length===1?'athlete':'athletes','لاعب')}</span><span><Activity/>{resultCount} {t(resultCount===1?'result':'results','نتيجة')}</span></div>
  <div className="permission"><div><b>{t('Allow adding players','السماح بإضافة لاعبين')}</b><small>{t('New players go directly to this coach.','اللاعب الجديد بيتضاف لقائمة المدرب مباشرة.')}</small></div><button role="switch" aria-label={t('Allow adding players','السماح بإضافة لاعبين')} aria-checked={!!coach.can_add} disabled={offline||busy} onClick={()=>update({action:'permission',allow:!coach.can_add})}><span/></button></div>
+ <div className="permission"><div><b>{t('Allow editing players','السماح بتعديل اللاعبين')}</b><small>{t('Edit assigned players’ details and photos only.','تعديل بيانات وصور لاعبي المدرب فقط.')}</small></div><button role="switch" aria-label={t('Allow editing players','السماح بتعديل اللاعبين')} aria-checked={!!coach.can_edit} disabled={offline||busy} onClick={()=>update({action:'editPermission',allow:!coach.can_edit})}><span/></button></div>
  <div className="actions">
  <button disabled={offline||busy} onClick={()=>change('edit')}><Pencil/>{edit}</button>
  <button disabled={offline||busy} onClick={async()=>{if(!coach.enabled||await ask(t('Disable this coach and sign them out?','إيقاف المدرب وتسجيل خروجه؟')))update({enabled:!coach.enabled})}}><Power/>{coach.enabled?t('Disable','إيقاف'):t('Enable','تفعيل')}</button>

@@ -63,7 +63,7 @@ async function session(req,res,id,salt){
  check(await run('INSERT INTO sessions SELECT ?,id,?::bigint,?::bigint FROM users WHERE id=? AND enabled=1 AND salt=? AND pw IS NOT NULL',hash(raw),now+28800000,now,id,salt),401)
  res.cookie(cookie,raw,{...opts,maxAge:28800000})
  await audit(id,'login')
- const user=await one('SELECT id,name,email,phone,admin,can_add,avatar FROM users WHERE id=? AND enabled=1',id)
+ const user=await one('SELECT id,name,email,phone,admin,can_add,can_edit,avatar FROM users WHERE id=? AND enabled=1',id)
  check(user,401)
  res.json({ok:true,state:await dashboard({...user,expires:now+28800000})})
 }
@@ -147,7 +147,7 @@ api.post('/viewer/read',async({body},res)=>{
 })
 api.use(async(req,res,next)=>{
  const s=sid(req),now=Date.now()
- req.user=await one('SELECT id,name,email,phone,admin,can_add,avatar,expires FROM sessions JOIN users ON users.id=uid WHERE sid=? AND enabled=1 AND pw IS NOT NULL AND expires>? AND seen>?',s,now,now-1800000)
+ req.user=await one('SELECT id,name,email,phone,admin,can_add,can_edit,avatar,expires FROM sessions JOIN users ON users.id=uid WHERE sid=? AND enabled=1 AND pw IS NOT NULL AND expires>? AND seen>?',s,now,now-1800000)
  check(req.user,401)
  if(req.method!=='GET'){check(req.headers['x-user']===req.user.id,403);await run('UPDATE sessions SET seen=? WHERE sid=?',now,s)}
  next()
@@ -209,7 +209,7 @@ async function dashboard(u){
  }
  const logs=await all('SELECT r.id,r.athlete,r.test,r.value AS v,r.time,users.name AS "by" FROM results r JOIN users ON users.id=r.uid JOIN athletes a ON a.id=r.athlete WHERE NOT a.archived AND (?=1 OR a.coach=?) ORDER BY r.time DESC,r.received DESC',u.admin,u.id)
  for(const {athlete,...l} of logs)byId.get(athlete)?.logs.push(l)
- return {user:u,people,coaches:await all('SELECT id,name,email,enabled,can_add,resetting,pw IS NOT NULL AS active,until FROM users WHERE admin=0 AND removed=0 AND (?=1 OR id=?) ORDER BY rowid',u.admin,u.id),tests:await all('SELECT * FROM tests ORDER BY rowid'),storage:!!r2}
+ return {user:u,people,coaches:await all('SELECT id,name,email,enabled,can_add,can_edit,resetting,pw IS NOT NULL AS active,until FROM users WHERE admin=0 AND removed=0 AND (?=1 OR id=?) ORDER BY rowid',u.admin,u.id),tests:await all('SELECT * FROM tests ORDER BY rowid'),storage:!!r2}
 }
 api.get('/state',async({user:u},res)=>res.json(await dashboard(u)))
 const accountLimit=rateLimit({windowMs:600000,limit:8,skipSuccessfulRequests:true,keyGenerator:req=>req.user.id,legacyHeaders:false})
@@ -380,6 +380,55 @@ api.post('/athletes',express.json({limit:'3mb'}),async({body:b,user:u},res)=>{
  }
  res.json(result)
 })
+async function requireEdit(u){
+ if(!u.admin)check(await one('SELECT id FROM users WHERE id=? AND enabled=1 AND removed=0 AND can_edit=1 FOR UPDATE',u.id),403)
+}
+api.post('/athletes/:id',async({body:b,user:u,params:{id}},res)=>res.json(await transaction(async()=>{
+ if(!u.admin){
+ check(b.action==='edit'&&!['coach','medical','health','history','allergies','conditions','medications','note','photo','photoData'].some(k=>k in b),403)
+ await requireEdit(u)
+ }
+ if(b.action==='restore'){
+ const owner=b.coach===''||b.coach==null?null:b.coach
+ if(owner!==null)check(typeof owner==='string'&&await one('SELECT id FROM users WHERE id=? AND admin=0 AND enabled=1 AND removed=0 FOR UPDATE',owner))
+ check(await run('UPDATE athletes SET archived=false,coach=?,medical=0,version=version+1 WHERE archived AND id=? AND version=?',owner,id,b.version),409)
+ }else{
+ const a=await access(u,id,true)
+ check(a.version===b.version&&a.revision===b.revision,409)
+ if(b.action==='delete')await run('UPDATE athletes SET archived=true,medical=0,version=version+1 WHERE id=?',id)
+ else{
+ check(b.action==='edit')
+ check(!b.nationality||nations.includes(b.nationality)||b.nationality===a.bio.nationality)
+ if(!u.admin){
+ const [name,club,,bio]=fields(b,false)
+ await run('UPDATE athletes SET name=?,club=?,bio=?,revision=revision+1 WHERE id=?',name,club,bio,id)
+ }else await run('UPDATE athletes SET name=?,club=?,note=?,bio=?,health=?,revision=revision+1 WHERE id=?',...fields(b,true),id)
+ }
+ }
+ await audit(u.id,'athlete '+b.action,id,(await one('SELECT name FROM athletes WHERE id=?',id)).name)
+ return {ok:true}
+})))
+api.post('/photo/:id',express.raw({type:'image/jpeg',limit:'2mb'}),async({user:u,body,params},res)=>{
+ check(u.admin||u.can_edit,403)
+ const a=await access(u,params.id);check(r2,503)
+ check(Buffer.isBuffer(body)&&body[0]===255&&body[1]===216&&body[2]===255&&body.at(-2)===255&&body.at(-1)===217)
+ const Key='athletes/'+a.id+'/'+randomUUID()+'.jpg'
+ await r2.send(new PutObjectCommand({Bucket:bucket,Key,Body:body,ContentType:'image/jpeg'}))
+ try{
+ await transaction(async()=>{
+ await requireEdit(u)
+ const current=await access(u,a.id,true)
+ check(current.version===a.version&&current.photo===a.photo,409)
+ await run('UPDATE athletes SET photo=? WHERE id=?',Key,a.id)
+ await audit(u.id,'photo',a.id,current.name)
+ })
+ }catch(err){
+ await r2.send(new DeleteObjectCommand({Bucket:bucket,Key})).catch(()=>audit(u.id,'cleanup',Key))
+ throw err
+ }
+ if(a.photo)await r2.send(new DeleteObjectCommand({Bucket:bucket,Key:a.photo})).catch(async()=>await audit(u.id,'cleanup',a.photo))
+ res.json({ok:true})
+})
 api.use(async(req,res,next)=>{check(req.user.admin,403);next()})
 api.post('/coaches/:id/reset',accountLimit,async(req,res)=>{
  const salt=await confirmPassword(req)
@@ -415,24 +464,6 @@ api.get('/activity',async(req,res)=>{
  actors:await all('SELECT id,name FROM users ORDER BY name')})
 })
 api.get('/archive',async(req,res)=>res.json(await all('SELECT id,name,club,version FROM athletes WHERE archived ORDER BY name')))
-api.post('/athletes/:id',async({body:b,user:u,params:{id}},res)=>res.json(await transaction(async()=>{
- if(b.action==='restore'){
- const owner=b.coach===''||b.coach==null?null:b.coach
- if(owner!==null)check(typeof owner==='string'&&await one('SELECT id FROM users WHERE id=? AND admin=0 AND enabled=1 AND removed=0 FOR UPDATE',owner))
- check(await run('UPDATE athletes SET archived=false,coach=?,medical=0,version=version+1 WHERE archived AND id=? AND version=?',owner,id,b.version),409)
- }else{
- const a=await access(u,id,true)
- check(a.version===b.version&&a.revision===b.revision,409)
- if(b.action==='delete')await run('UPDATE athletes SET archived=true,medical=0,version=version+1 WHERE id=?',id)
- else{
- check(b.action==='edit')
- check(!b.nationality||nations.includes(b.nationality)||b.nationality===a.bio.nationality)
- await run('UPDATE athletes SET name=?,club=?,note=?,bio=?,health=?,revision=revision+1 WHERE id=?',...fields(b,true),id)
- }
- }
- await audit(u.id,'athlete '+b.action,id,(await one('SELECT name FROM athletes WHERE id=?',id)).name)
- return {ok:true}
-})))
 api.post('/coaches',async({body:b,user:u},res)=>{
  const id=randomUUID(),i=invite()
  await run('INSERT INTO users(id,name,email,invite,until) VALUES(?,?,?,?,?)',id,str(b.name),email(b.email),...i.args)
@@ -452,6 +483,9 @@ api.post('/coaches/:id',async({body:b,user:u,params:{id}},res)=>res.json(await t
  await run('UPDATE users SET invite=?,until=? WHERE id=?',...i.args,id)
  }
  }
+ }else if(b.action==='editPermission'){
+ check(typeof b.allow==='boolean')
+ await run('UPDATE users SET can_edit=? WHERE id=?',+b.allow,id)
  }else if(b.action==='permission'){
  check(typeof b.allow==='boolean')
  await run('UPDATE users SET can_add=? WHERE id=?',+b.allow,id)
@@ -469,7 +503,7 @@ api.post('/coaches/:id',async({body:b,user:u,params:{id}},res)=>res.json(await t
  await run('DELETE FROM sessions WHERE uid=?',id)
  await run('UPDATE athletes SET version=version+1 WHERE coach=?',id)
  }
- await audit(u.id,b.action==='permission'?'can_add='+b.allow:b.action||(b.enabled?'enable':'disable'),id,b.action==='edit'&&c.name!==b.name?c.name+' → '+str(b.name):c.name)
+ await audit(u.id,b.action==='editPermission'?'can_edit='+b.allow:b.action==='permission'?'can_add='+b.allow:b.action||(b.enabled?'enable':'disable'),id,b.action==='edit'&&c.name!==b.name?c.name+' → '+str(b.name):c.name)
  return {link}
 })))
 function testData(b){
@@ -506,19 +540,6 @@ api.post('/tests/:id',async({params:{id},body:b,user:u},res)=>res.json(await tra
  await audit(u.id,'test '+b.action,id,b.action==='edit'?old.name+' ('+old.unit+') → '+str(b.name)+' ('+str(b.unit,20)+')':old.name)
  return {ok:true,id:next}
 })))
-api.post('/photo/:id',express.raw({type:'image/jpeg',limit:'2mb'}),async({user:u,body,params},res)=>{
- const a=await access(u,params.id);check(r2,503)
- check(Buffer.isBuffer(body)&&body[0]===255&&body[1]===216&&body[2]===255&&body.at(-2)===255&&body.at(-1)===217)
- const Key='athletes/'+a.id+'/'+randomUUID()+'.jpg'
- await r2.send(new PutObjectCommand({Bucket:bucket,Key,Body:body,ContentType:'image/jpeg'}))
- if(!await run('UPDATE athletes SET photo=? WHERE id=? AND NOT archived AND photo IS NOT DISTINCT FROM ?',Key,a.id,a.photo)){
- await r2.send(new DeleteObjectCommand({Bucket:bucket,Key}))
- check(false,409)
- }
- await audit(u.id,'photo',a.id,a.name)
- if(a.photo)await r2.send(new DeleteObjectCommand({Bucket:bucket,Key:a.photo})).catch(async()=>await audit(u.id,'cleanup',a.photo))
- res.json({ok:true})
-})
 api.use((req,res)=>res.sendStatus(404))
 app.use(express.static('dist'))
 app.use((e,req,res,next)=>{

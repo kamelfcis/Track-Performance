@@ -45,6 +45,7 @@ const actions={
  login:['Signed in','تسجيل دخول'],logout:['Signed out','تسجيل خروج'],'login failed':['Failed sign-in attempt','محاولة دخول فاشلة'],'verification failed':['Password verification failed','فشل التحقق من كلمة المرور'],
  activated:['Activated account','تفعيل الحساب'],'reset issued':['Issued password reset','إنشاء رابط إعادة تعيين'],'reset complete':['Set a new password','تعيين كلمة مرور جديدة'],'password changed':['Changed password','تغيير كلمة المرور'],
  invite:['Invited coach','دعوة مدرب'],reinvite:['Replaced invitation','تجديد دعوة'],enable:['Enabled coach','تفعيل مدرب'],disable:['Disabled coach','إيقاف مدرب'],edit:['Edited coach','تعديل بيانات مدرب'],delete:['Deleted coach','حذف مدرب'],
+ 'can_edit=true':['Allowed player edits','السماح بتعديل اللاعبين'],'can_edit=false':['Blocked player edits','منع تعديل اللاعبين'],
  'can_add=true':['Allowed player creation','السماح بإضافة لاعبين'],'can_add=false':['Blocked player creation','منع إضافة لاعبين'],
  'athlete edit':['Edited player','تعديل لاعب'],'athlete delete':['Archived player','حذف لاعب'],'athlete restore':['Restored player','استرجاع لاعب'],
  photo:['Uploaded player photo','رفع صورة لاعب'],cleanup:['Photo cleanup pending','صورة قديمة بانتظار الحذف'],

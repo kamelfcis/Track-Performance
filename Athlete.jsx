@@ -52,6 +52,7 @@ export function AthleteForm({a,admin,t,data,task,busy,close,target}){
  })
  }
  return <form className="athform" onSubmit={submit}>
+ {a?.photo&&<div className="uploadBox"><img style={{width:72,height:72,borderRadius:'50%',objectFit:'cover'}} src={'/api/photo/'+a.id+'?v='+a.portrait} alt={t('Player photo','صورة اللاعب')}/><b>{a.name}</b></div>}
  {!a&&data.storage&&<PlayerPhoto {...{photo,setPhoto,t,busy,pending,setPending}}/>}
  <label>{t('Full name *','الاسم الكامل *')}<input name="name" pattern=".*\S.*" required maxLength={100} defaultValue={a?.name||''}/></label>
  <PlayerPhone t={t} bio={a?.bio}/>

@@ -1,0 +1,34 @@
+.settings{max-width:850px;margin:0 auto;overflow:hidden;border-color:var(--rule)}
+.settingshead,.settingtabs,.auditrow,.auditfilters{display:flex;align-items:center}
+.settingshead{background:linear-gradient(110deg,#091f36,#006eac);color:white;gap:17px;padding:28px;overflow-wrap:anywhere}
+.settingshead .avatar{width:62px;height:62px;font-size:21px}
+.settingshead small{color:#d8efff}
+.settingtabs{justify-content:space-around;border-bottom:1px solid var(--rule)}
+.settingtabs button{justify-content:center;gap:7px;flex:1;border-bottom:3px solid transparent;padding:16px 4px;color:var(--sub)}
+.settingtabs [aria-pressed=true]{border-color:var(--blue);color:var(--blue)}
+.settings .accountform{padding:26px;max-width:580px;margin:auto}
+.accountform input:not([type=checkbox]){font-size:16px}
+.accountform label>input{margin-top:7px}
+.accountform .entryfield input:not([type=checkbox]){border:none;background:none;margin-top:0}
+.accountform .primary{margin-top:8px;min-height:48px}
+.accountform{overflow-wrap:anywhere}
+.auditbox{padding:24px}
+.auditfilters{gap:12px;margin-bottom:14px}
+.auditfilters button{padding:8px}
+.auditbox>small{padding-bottom:14px}
+.auditrow{border-top:1px solid var(--rule);gap:12px;padding:16px 0;overflow-wrap:anywhere}
+.auditrow div{flex:1}
+.auditrow div>span{display:block;margin-top:4px;font-size:13px}
+.auditrow time{color:var(--sub);font-size:12px;text-align:end}
+.morelog{margin:12px auto}
+@media(max-width:650px){
+.settingshead{padding:20px 15px}.settingshead .avatar{width:46px;height:46px;font-size:16px}
+.settingtabs button{flex-direction:column;font-size:12px;padding:12px 1px}
+.auditbox,.settings .accountform{padding:16px}
+.auditrow{align-items:start;gap:8px}
+.auditrow time{width:80px;font-size:11px}
+.auditfilters select{padding:10px 5px;font-size:12px}
+.auditfilters{gap:6px}
+nav button{font-size:10px}
+header button[aria-label=Settings]{padding:0}
+}

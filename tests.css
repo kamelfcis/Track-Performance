@@ -1,0 +1,36 @@
+.catalogtools,.testbtns,.testmanage,.testtitle,.coverage>div,.unitlist,.testdir,.fieldtop,.fieldrow,.batchnote{display:flex;align-items:center;gap:12px}
+.catalogtools,.testmanage,.coverage>div,.fieldtop{justify-content:space-between}
+.catalogtools{margin-bottom:18px}
+.catalogtools .finder{flex:1;margin:0;min-width:0}
+.catalogtools .link{font-size:13px}
+.catalog{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,325px),1fr));gap:16px}
+.testcard{padding:20px;min-width:0;overflow-wrap:anywhere}
+.testtitle .avatar{border-radius:13px;width:46px;height:46px}
+.testtitle h2{font-size:18px}
+.coverage{padding:20px 0;font-size:12px;color:var(--sub)}
+.meter{background:var(--line);height:6px;border-radius:8px;margin-top:9px}
+.meter div{border-radius:inherit;background:#0795d6;height:100%}
+.testbtns{justify-content:space-between;flex-wrap:wrap}
+.testbtns .primary{padding:12px 14px}
+.testmanage{padding-top:13px;border-top:1px solid var(--line);margin-top:16px;font-size:13px}
+.testmanage button{gap:6px;padding:4px}
+.testmanage svg{width:16px}
+.unitlist{gap:6px;flex-wrap:wrap}
+.unitlist button,.testdir button{border:1px solid var(--line);padding:9px 12px;border-radius:10px}
+.testdir button{flex:1;font-size:13px;justify-content:center;gap:6px}
+.testform [aria-pressed=true]{border-color:var(--blue);background:var(--tint);color:var(--blue)}
+.testform label input{margin-top:6px}
+.primary.removeTest{background:#be3147}
+.fieldform{display:flex;flex-direction:column;gap:10px;max-height:calc(85dvh - 90px)}
+.fieldform .finder{margin:0}
+.fieldrows{overflow:auto;min-height:50px;overscroll-behavior:contain}
+.fieldrow{padding:12px 2px;border-bottom:1px solid var(--line)}
+.fieldrow>span:not(.avatar){flex:1;overflow-wrap:anywhere}
+.fieldrow input:not([type=checkbox]){width:98px;text-align:center;font-weight:800;padding:13px 6px}
+.fieldrow input[aria-invalid=true]{border-color:#da3550}
+.fieldbottom .primary{width:100%;padding:15px}
+.fieldform input,.testform input{font-size:16px}
+.fieldtop{overflow-wrap:anywhere}
+.batchnote{padding:14px;background:var(--tint);color:var(--blue);border-radius:12px;margin-bottom:18px}
+@media(max-width:450px){.testcard{padding:16px}.testbtns{gap:7px}.catalogtools .link{max-width:32%}.testbtns .primary{padding:12px 9px}.fieldrow{gap:9px}}
+

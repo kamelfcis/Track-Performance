@@ -1,0 +1,30 @@
+.sharetools,.sharetimes,.sharerow,.guestbrand,.guestbar,.sharebox strong,.whats{display:flex;gap:8px;align-items:center}
+.sharetools{margin-top:14px}
+.sharetools button,.sharetimes button,.sharerow button,.whats,.guestbrand button,.guestbar button{flex:1;justify-content:center;border:1px solid var(--line);border-radius:12px;font-weight:800;min-height:44px;font-size:13px;gap:5px;padding:6px}
+.sharetools button[aria-expanded=true],.sharetimes button[aria-pressed=true]{background:var(--tint);color:var(--blue);border-color:var(--blue)}
+.waicon{color:#16b574}
+.sharebox{display:grid;gap:12px;margin:12px 0;background:var(--bg);border:1px solid var(--line);padding:16px;border-radius:16px;min-width:0;grid-template-columns:minmax(0,1fr)}
+.sharebox small,.sharebox p,.guestintro p{color:var(--sub);line-height:1.7}
+.sharebox strong svg,.guestbar svg{color:var(--blue)}
+.sharebox .primary,.guestintro .primary{justify-content:center;width:100%}
+.sharebox input{width:100%;min-width:0;font-size:14px}
+.sharerow{flex-wrap:wrap}
+.whats{background:#08794f;color:white;padding:10px 12px;flex-wrap:wrap;text-decoration:none}
+.cancelshare{justify-content:center;min-height:40px;color:#df5050}
+.guest{width:min(100%,800px);margin:auto;padding:18px 16px 64px;overflow-wrap:anywhere}
+.guestbrand,.guestbar{font-weight:850;margin-bottom:22px}
+.guestbrand img{border-radius:11px}
+.guestbrand button,.guestbar button{flex:none;margin-inline-start:auto;min-width:62px;background:var(--card)}
+.guestintro{text-align:center;margin:12vh auto 0;max-width:418px;border:1px solid var(--line);border-radius:24px;background:var(--card);padding:32px 22px;box-shadow:0 20px 60px #001e4510}
+.guestintro>svg{width:56px;height:56px;padding:15px;border-radius:18px;background:var(--tint);color:var(--blue);margin:0 auto 20px}
+.guestintro h2{font-size:23px}
+.guestintro p{margin:16px auto 24px}
+.guestbar{position:sticky;top:0;z-index:3;background:var(--bg);padding:10px 0;border-bottom:1px solid var(--line)}
+.guest .playerbanner img{width:80px;height:80px;object-fit:cover;border-radius:50%;border:2px solid #ffffff88}
+.guest .plot{scroll-margin-top:76px}
+@media(max-width:480px){.sharetools{gap:5px}.sharetools button{font-size:12px;padding:4px;line-height:1.3}.sharetools svg{width:16px}.guest .plot .line{flex-wrap:wrap}}
+.guest .metrics{margin:10px 0 16px}
+.guest .metrics:has(>button:only-child){grid-template-columns:1fr}
+.guest .metrics>button:only-child{display:flex;align-items:center;gap:12px}
+.guest .metrics>button:only-child strong{margin-inline-start:auto}
+.sharebox>strong{font-size:16px}

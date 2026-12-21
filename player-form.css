@@ -1,0 +1,18 @@
+.athform .uploadBox{border:1px dashed var(--blue);border-radius:17px;padding:12px;background:var(--tint);display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.uploadBox label{display:flex;align-items:center;gap:12px;position:relative;cursor:pointer;flex:1}
+.uploadBox label:focus-within{outline:2px solid var(--blue);outline-offset:4px;border-radius:10px}
+.uploadBox label span,.uploadBox label img{display:grid;place-items:center;width:62px;height:62px;flex:none;background:var(--card);color:var(--blue);border-radius:50%;object-fit:cover}
+.uploadBox b{font-size:15px;display:block;color:var(--blue)}
+.athform .uploadBox input[type=file]{position:absolute;inset:0;opacity:0;cursor:pointer;height:100%;width:100%;margin:0}
+.uploadBox button{min-width:36px;min-height:40px;justify-content:center}
+.uploadBox [role=alert],.phoneBad{color:#d74747}
+.contactPair{display:grid;gap:8px 12px;grid-template-columns:1fr 1fr}
+.contactPair label,.positionField{min-width:0}
+.contactPair small{grid-column:1/-1;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.contactPair .phoneOK{color:#067b5e}.dark .contactPair .phoneOK{color:#59e4c4}
+.contactPair small svg{width:16px}
+.athform select{width:100%;text-overflow:ellipsis}
+.athform .optionalLabel{margin:0;padding-top:14px;border-top:1px solid var(--line);font-size:16px}
+.athform .positionField label{display:block}
+.athform .positionField label+label{margin-top:8px}
+@media(max-width:540px){.contactPair,.athform .fields{grid-template-columns:minmax(0,1fr)}.athform .fields{gap:12px}.athform .fields input:not([type=checkbox]){padding:12px}}

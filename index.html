@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#071e3b">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="TrackPlayer">
+<link rel="manifest" href="/app.webmanifest">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="icon" href="/app-192.png">
+<title>TrackPlayer · AA Performance</title>
+<style>
+#launch{position:fixed;inset:0;z-index:9900;display:grid;place-items:center;overflow:hidden;color:#fff;background:linear-gradient(148deg,#071a37,#032b50 55%,#031327);font:800 32px system-ui,sans-serif;transition:opacity .26s;pointer-events:none;direction:ltr}
+#launch:before{content:"";position:absolute;inset:-25%;background:radial-gradient(ellipse at 55% 47%,#007baf99,transparent 52%),radial-gradient(ellipse at 10% 80%,#04bca540,transparent 46%);animation:breathe 2.1s ease-in-out infinite alternate}
+#launch:after{content:"";position:absolute;inset:0;background:url(/track.svg) center bottom/cover;opacity:.14}
+#launch>div{text-align:center;z-index:1;letter-spacing:-1px}
+#launch img{width:92px;height:92px;display:block;margin:0 auto 22px;border-radius:23px;box-shadow:0 0 0 1px #98f8ff55,0 16px 48px #0005;animation:lift 1.4s ease-in-out infinite alternate}
+#launch span{color:#44f1d8}
+#launch small{display:block;font:700 10px system-ui;letter-spacing:3px;color:#bcdeff;margin:7px auto 25px}
+#launch i{display:block;border-radius:4px;height:3px;width:125px;margin:auto;overflow:hidden;background:#ffffff28}
+#launch i:after{content:"";display:block;height:100%;width:50%;background:#44f1d8;animation:scan 1s infinite alternate ease-in-out}
+#launch.out{opacity:0}
+@keyframes scan{to{transform:translateX(100%)}}
+@keyframes breathe{to{transform:scale(1.24) translate(4%,-5%);opacity:.58}}
+@keyframes lift{to{transform:scale(1.045);box-shadow:0 0 0 8px #98f8ff12,0 12px 60px #34dcff59}}
+@media(prefers-reduced-motion:reduce){#launch,#launch img,#launch:before,#launch i:after{animation:none;transition:none}}
+</style>
+</head>
+<body style="margin:0">
+<div id="launch" role="status" aria-label="Loading TrackPlayer"><div><img src="/app-192.png" width="96" height="96" alt="">Track<span>Player</span><small>AA PERFORMANCE</small><i></i></div></div>
+<div id="root"></div><script type="module" src="/main.jsx"></script>
+</body></html>
+

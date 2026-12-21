@@ -1,0 +1,58 @@
+import pg from 'pg'
+import {AsyncLocalStorage} from 'node:async_hooks'
+const scope=new AsyncLocalStorage()
+const embedded=process.env.NODE_ENV==='test'
+if(!embedded&&!process.env.DATABASE_URL)throw Error('DATABASE_URL required')
+const db=embedded?new (await import('@electric-sql/pglite')).PGlite():new pg.Pool({connectionString:process.env.DATABASE_URL,connectionTimeoutMillis:5000})
+await (embedded?db.exec.bind(db):db.query.bind(db))(`
+BEGIN;
+CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,name TEXT NOT NULL,email TEXT UNIQUE NOT NULL,admin INT DEFAULT 0,enabled INT DEFAULT 1,salt TEXT,pw BYTEA,invite TEXT UNIQUE,until BIGINT,fail INTEGER DEFAULT 0,locked BIGINT DEFAULT 0,rowid BIGSERIAL);
+CREATE TABLE IF NOT EXISTS sessions(sid TEXT PRIMARY KEY,uid TEXT REFERENCES users,expires BIGINT,seen BIGINT);
+CREATE TABLE IF NOT EXISTS athletes(id TEXT PRIMARY KEY,name TEXT,club TEXT,coach TEXT REFERENCES users,medical INTEGER,note TEXT,version INTEGER DEFAULT 1,photo TEXT,rowid BIGSERIAL);
+CREATE TABLE IF NOT EXISTS tests(id TEXT PRIMARY KEY,name TEXT,unit TEXT,up INTEGER,rowid BIGSERIAL);
+ALTER TABLE tests ADD COLUMN IF NOT EXISTS archived BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE tests ADD COLUMN IF NOT EXISTS revision INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE tests DROP CONSTRAINT IF EXISTS tests_name_key;
+CREATE UNIQUE INDEX IF NOT EXISTS active_test_name ON tests(lower(name)) WHERE NOT archived;
+DROP INDEX IF EXISTS test_lower_name;
+CREATE TABLE IF NOT EXISTS results(id TEXT PRIMARY KEY,athlete TEXT REFERENCES athletes,test TEXT REFERENCES tests,uid TEXT REFERENCES users,value DOUBLE PRECISION CHECK(value>0),time BIGINT,version INTEGER,received BIGINT);
+CREATE INDEX IF NOT EXISTS timeline ON results(athlete,time DESC);
+CREATE TABLE IF NOT EXISTS audit(time BIGINT,actor TEXT,event TEXT,target TEXT);
+ALTER TABLE audit ADD COLUMN IF NOT EXISTS seq BIGSERIAL;
+ALTER TABLE audit ADD COLUMN IF NOT EXISTS who TEXT;
+ALTER TABLE audit ADD COLUMN IF NOT EXISTS subject TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS audit_sequence ON audit(seq);
+UPDATE audit SET who=u.name FROM users u WHERE audit.actor=u.id AND audit.who IS NULL;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS phone TEXT NOT NULL DEFAULT '';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS resetting BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS can_add integer NOT NULL DEFAULT 1;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS removed integer NOT NULL DEFAULT 0;
+ALTER TABLE athletes ADD COLUMN IF NOT EXISTS bio JSONB NOT NULL DEFAULT '{}';
+ALTER TABLE athletes ADD COLUMN IF NOT EXISTS health JSONB NOT NULL DEFAULT '{}';
+ALTER TABLE athletes ADD COLUMN IF NOT EXISTS revision INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE athletes ADD COLUMN IF NOT EXISTS archived BOOLEAN NOT NULL DEFAULT FALSE;
+CREATE TABLE IF NOT EXISTS profile_links(
+ athlete TEXT PRIMARY KEY REFERENCES athletes, issuer TEXT NOT NULL REFERENCES users,
+ version INTEGER NOT NULL, revision INTEGER NOT NULL, secret TEXT UNIQUE, viewer TEXT UNIQUE,
+ minutes INT NOT NULL, expires BIGINT NOT NULL
+);
+COMMIT;`)
+async function query(sql,args){
+ let i=0
+ return (scope.getStore()||db).query(sql.replaceAll('?',()=>'$'+(++i)),args)
+}
+export async function all(sql,...args){
+ const {rows}=await query(sql,args)
+ for(const row of rows)for(const k of ['time','expires','until','locked'])if(row[k]!=null)row[k]=Number(row[k])
+ return rows
+}
+export async function one(sql,...args){return (await all(sql,...args))[0]}
+export async function run(sql,...args){const r=await query(sql,args);return r.rowCount??r.affectedRows}
+export async function transaction(fn){
+ if(embedded)return db.transaction(c=>scope.run(c,fn))
+ const c=await db.connect()
+ try{await c.query('BEGIN');const out=await scope.run(c,fn);await c.query('COMMIT');return out}
+ catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}
+}
+export const close=()=>embedded?db.close():db.end()

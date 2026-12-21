@@ -1,0 +1,29 @@
+header .accountToggle{gap:8px;min-height:44px}
+header .accountToggle .accountArrow{width:16px;color:var(--sub);transition:transform .2s}
+header .accountToggle[data-state=open] .accountArrow{transform:rotate(180deg)}
+header button.accountToggle img.userpic{display:block;width:37px;height:37px;max-width:none}
+.accountPop{min-width:242px;max-width:calc(100vw - 24px);background:var(--card);color:var(--fg);box-shadow:0 12px 40px #0016372e;border:1px solid var(--line);border-radius:17px;padding:8px;z-index:200}
+.accountPop>div:first-child{display:grid;gap:3px;padding:10px 12px 14px;border-bottom:1px solid var(--line);margin-bottom:5px;overflow-wrap:anywhere}
+.accountPop [role=menuitem]{display:flex;gap:10px;padding:13px 12px;align-items:center;border-radius:10px;cursor:pointer;outline:none}
+.accountPop [data-highlighted]{background:var(--tint);color:var(--blue)}
+.prefPane{max-width:650px;margin:20px auto 0;border-top:1px solid var(--line);padding:22px 0 10px;scroll-margin-top:20px}
+.prefPane h2{font-size:17px}
+.prefModes{display:grid;grid-template-columns:repeat(3,1fr);padding:4px;background:var(--bg);border-radius:14px;margin:15px 0}
+.prefModes button{border-radius:11px;gap:6px;font-weight:750;justify-content:center;min-height:44px;font-size:13px}
+.prefModes [aria-pressed=true]{background:var(--card);color:var(--blue);box-shadow:0 2px 6px #00152c16}
+.prefModes svg{width:16px}
+.prefToggle{width:100%;padding:14px 0;border-bottom:1px solid var(--line)}
+.prefToggle i{margin-inline-start:auto;display:flex;align-items:center;background:var(--sub);border-radius:18px;width:42px;padding:3px}
+.prefToggle i:before{content:"";width:18px;height:18px;border-radius:50%;background:white}
+.prefToggle[aria-checked=true] i{background:#0077b8;justify-content:flex-end}
+.accountExit{border:1px solid #e03a494d;color:#ba273a;background:#ec3e500b;min-height:50px;border-radius:14px;margin-top:18px;width:100%;justify-content:center;font-weight:800;font-size:15px}
+.dark .accountExit{color:#ff98a3;background:#fc445716}
+.accountExit:hover{background:#ec3e501a;color:#e44b58}
+.accountExit:disabled{opacity:.6;cursor:wait}
+@media(max-width:650px){header .accountToggle{gap:3px}header .accountToggle .accountArrow{width:13px}header .accountToggle .avatar{width:34px;height:34px}header{gap:10px}}
+@media(max-width:375px){header>img:first-child{display:none}header>b{font-size:15px}.prefModes button{flex-direction:column;gap:0}}
+@media(prefers-reduced-motion:no-preference){.accountPop{animation:softOpen .16s ease-out}}
+.accountPop strong{font-size:16px;margin:0}
+.prefPane{padding:22px 20px 20px}
+header .accountToggle{flex-shrink:0}
+@media(max-width:500px){.prefPane{padding-inline:16px}}

@@ -1,0 +1,66 @@
+.dialog.player{width:min(96%,780px);max-height:94dvh;overscroll-behavior:contain;scrollbar-width:thin}
+.playerbanner{display:flex;align-items:center;gap:20px;border-radius:17px;color:white;padding:24px;background:linear-gradient(100deg,#061f39 16%,#00508ccf 80%,#088aca6b),url(/track.svg) right center/auto 130% no-repeat,#0072b9;overflow-wrap:anywhere}
+.playerbanner h2{font-size:clamp(21px,3vw,30px);line-height:1.2;margin-bottom:5px}
+.playerbanner small{color:#cce9ff}
+.headshot{position:relative;flex:none}
+.portrait{object-fit:cover;width:39px;height:39px;border-radius:50%;flex:none}
+.headshot .portrait,.headshot .avatar{width:92px;height:92px;font-size:27px;border:3px solid #ffffffaa}
+.headshot label{position:absolute;bottom:0;inset-inline-end:0;display:grid;place-items:center;background:white;color:#004c81;border-radius:50%;width:34px;height:34px;overflow:hidden;cursor:pointer}
+.headshot input{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}
+.player .actions{justify-content:start;border:none;padding-bottom:10px}
+.vitals,.athnav{display:flex;justify-content:space-around;text-align:center;margin-block:16px}
+.vitals div{flex:1;color:var(--sub);font-size:12px}
+.vitals div+div{border-inline-start:1px solid var(--line)}
+.vitals strong{font-size:22px;margin-top:5px}
+.athnav{border-bottom:1px solid var(--line)}
+.athnav button{justify-content:center;flex:1;padding:12px 0;color:var(--sub);border-bottom:3px solid transparent}
+.athnav button[aria-pressed=true]{color:var(--blue);border-color:currentColor}
+.metrics,.fields,.facts{display:grid;gap:12px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.metrics{grid-template-columns:repeat(4,minmax(0,1fr))}
+.metrics button{display:flex;align-items:start;flex-direction:column;border-radius:14px;gap:6px;border:1px solid var(--line);padding:14px;font-size:13px;overflow-wrap:anywhere;min-width:0}
+.metrics button[aria-pressed=true]{border-color:var(--blue);background:var(--tint)}
+.metrics strong{font-size:22px}
+.metrics .avatar{width:32px;height:32px;border-radius:10px}
+.metrics .avatar svg{width:17px}
+.plot{padding:10px 0}
+.plot select{width:auto;padding:9px}
+.plot .primary{white-space:nowrap}
+.vitals .gain{color:#05916c}
+.vitals .bad{color:#dc4551}
+.progressgraph{width:100%;height:auto;color:var(--blue);max-height:290px}
+.progressgraph circle{cursor:pointer}
+.axis,.record{display:flex;justify-content:space-between}
+.axis{padding:0 5% 0 12%}
+.record{width:100%;padding:12px;border-radius:10px;font-size:13px}
+.record.selected{background:var(--tint);color:var(--blue)}
+.facts{margin:18px 0}
+.facts div,.eventrow,.eventedit,.restore{border-radius:13px;padding:14px;background:var(--bg);overflow-wrap:anywhere}
+.facts dt{font-size:12px;color:var(--sub);margin-bottom:6px}
+.facts dd,.eventrow{white-space:pre-wrap}
+.eventrow,.restore{margin-top:12px}
+.athform label,.fields label{font-size:13px;min-width:0}
+.athform input,.athform textarea,.athform select{margin-top:5px;font-size:16px}
+.athform textarea{display:block;width:100%;background:var(--bg);border-radius:10px;padding:12px;border:1px solid var(--line);min-height:88px;resize:vertical}
+.eventedit{display:grid;grid-template-columns:1fr auto;gap:8px}
+.eventedit textarea{grid-column:1/-1;background:var(--card)}
+.eventedit button{grid-area:1/2}
+.athform>.primary{position:sticky;bottom:0;box-shadow:0 4px 14px #002b5044}
+.archiveBtn{margin:14px auto;padding:12px;color:var(--sub)}
+@media(max-width:650px){
+.dialog.player{width:100%;padding:16px 14px calc(18px + env(safe-area-inset-bottom))}
+.playerbanner{padding:20px 13px;gap:13px}
+.headshot .portrait,.headshot .avatar{width:72px;height:72px}
+.headshot label{width:29px;height:29px}
+.metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.metrics button{padding:11px;gap:4px}
+.metrics .trend{gap:4px}
+.player .actions{gap:5px}
+.player .actions button{font-size:11px;padding:10px 6px;gap:4px}
+.player .actions svg{width:14px}
+.fields,.facts{gap:8px}
+.fields input:not([type=checkbox]){padding:11px 7px}
+.athform input[type=date]{min-width:0;max-width:100%;appearance:none}
+.facts div{padding:11px}
+.vitals strong{font-size:19px}
+.vitals div{font-size:11px}
+}

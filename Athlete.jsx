@@ -1,0 +1,125 @@
+import {PlayerPhone,Nationality,Position,PlayerPhoto} from './PlayerForm.jsx'
+import {countryName,positionName,normalizePhone} from './player-data.mjs'
+import {ask,notifyUser} from './feedback.jsx'
+import {Share} from './Share.jsx'
+import React,{useState} from 'react'
+import {Camera,Pencil,Trash2,ArrowLeftRight,Plus,HeartPulse,Timer,Zap,Shuffle,ArrowLeft,X,RotateCcw} from 'lucide-react'
+import {api,upload} from './auth.jsx'
+import './athlete.css'
+
+const basic=[
+ ['name','Full name','الاسم الكامل'],['dob','Date of birth','تاريخ الميلاد','date'],['nationality','Nationality','الجنسية'],['club','Club','النادي'],['position','Position','المركز'],['number','Shirt number','رقم القميص'],['height','Height (cm)','الطول (سم)','number'],['weight','Weight (kg)','الوزن (كجم)','number'],['foot','Preferred foot','القدم المفضلة'],['phone','Phone','الهاتف','tel'],['email','Email','البريد الإلكتروني','email'],['emergency','Emergency contact','جهة اتصال للطوارئ']
+]
+const medical=[['conditions','Medical conditions','الحالات المرضية'],['allergies','Allergies','الحساسية'],['medications','Medications','الأدوية'],['note','Medical notes','ملاحظات طبية']]
+function age(dob){
+ if(!dob)return '—'
+ const d=new Date(),birth=new Date(dob+'T00:00:00')
+ return d.getFullYear()-birth.getFullYear()-Number(d.getMonth()<birth.getMonth()||d.getMonth()===birth.getMonth()&&d.getDate()<birth.getDate())
+}
+export function portrait(a,avatar){
+ return a.photo?<Portrait key={a.id+a.portrait} a={a} avatar={avatar}/>:avatar(a.name,a.i||0)
+}
+function Portrait({a,avatar}){
+ const [broken,fail]=useState(false)
+ return broken?avatar(a.name,a.i||0):<img className="portrait" src={'/api/photo/'+a.id+'?v='+a.portrait} alt={a.name} loading="lazy" onError={()=>fail(true)}/>
+}
+export function AthleteForm({a,admin,t,data,task,busy,close,target}){
+ const [photo,setPhoto]=useState(''),[pending,setPending]=useState(false)
+ const [records,setRecords]=useState(a?.health?.history||[])
+ const [owner,assign]=useState(data.coaches[target]?.id??'')
+ const values={...a,...a?.bio,...a?.health}
+ const today=new Date().toISOString().slice(0,10)
+ async function submit(e){
+ e.preventDefault()
+ if(pending||busy)return
+ const form=e.currentTarget
+ const f=Object.fromEntries(new FormData(form))
+ const phone=normalizePhone(f.phone,f.phoneCountry)
+ if(!phone){
+ form.elements.phone.focus()
+ await notifyUser(t('Enter a valid phone number for the selected country.','أدخل رقم هاتف صحيحًا للدولة المختارة.'))
+ return
+ }
+ f.phone=phone
+ delete f.positionList
+ if(photo)f.photoData=photo
+ task(async()=>{
+ const body=admin?{...f,history:records}:f
+ if(a)await api('athletes/'+a.id,{...body,action:'edit',revision:a.revision,version:a.version},data.user.id)
+ else await api('athletes',body,data.user.id)
+ close()
+ })
+ }
+ return <form className="athform" onSubmit={submit}>
+ {!a&&data.storage&&<PlayerPhoto {...{photo,setPhoto,t,busy,pending,setPending}}/>}
+ <label>{t('Full name *','الاسم الكامل *')}<input name="name" pattern=".*\S.*" required maxLength={100} defaultValue={a?.name||''}/></label>
+ <PlayerPhone t={t} bio={a?.bio}/>
+ <h2 className="optionalLabel">{t('Optional details','بيانات اختيارية')}</h2>
+ <div className="fields"><Nationality t={t} value={values.nationality}/><Position t={t} value={values.position}/>
+ {basic.filter(([k])=>!['name','phone','nationality','position'].includes(k)).map(([k,en,ar,type])=><label key={k}>{t(en,ar)}<input name={k} type={type||'text'} defaultValue={values[k]??''} maxLength={({phone:40,number:8,email:254,emergency:180})[k]||100} {...(type==='date'?{min:'1900-01-01',max:today}:type==='number'?{step:'0.1',min:0.1,max:500}:{})}/></label>)}</div>
+ {admin&&!a&&<><label>{t('Coach','المدرب')}<select name="coach" value={owner} onChange={e=>assign(e.target.value)}><option value="">{t('Unassigned','بدون مدرب')}</option>{data.coaches.filter(c=>c.enabled).map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>{owner&&<label><input type="checkbox" name="medical"/> {t('Allow coach to view medical history','السماح للمدرب بقراءة التاريخ الطبي')}</label>}</>}
+ {admin&&<><h2>{t('Medical history','التاريخ الطبي')}</h2><div className="fields">{medical.map(([k,en,ar])=><label key={k}>{t(en,ar)}<textarea name={k} maxLength={k==='note'?3000:1500} defaultValue={values[k]||''}/></label>)}</div>
+ {records.map((record,i)=><div className="eventedit" key={i}>
+ <input aria-label="Event date" type="date" min="1900-01-01" max={today} required value={record.date} onChange={e=>setRecords(records.map((v,j)=>j===i?{...v,date:e.target.value}:v))}/>
+ <textarea required aria-label="Event details" maxLength={1500} placeholder={t('Injury, treatment or recovery notes','تفاصيل الإصابة أو العلاج أو التعافي')} value={record.description} onChange={e=>setRecords(records.map((v,j)=>j===i?{...v,description:e.target.value}:v))}/>
+ <button type="button" className="danger" aria-label="Remove event" onClick={()=>setRecords(records.filter((_,j)=>j!==i))}><X/></button></div>)}
+ <button className="link" type="button" onClick={()=>setRecords([...records,{date:today,description:''}])}><Plus/>{t('Add medical event','إضافة حدث طبي')}</button></>}
+ <button type="submit" className="primary" disabled={busy||pending}>{pending?t('Preparing photo…','جارٍ تجهيز الصورة…'):busy?t('Saving…','جارٍ الحفظ…'):t('Save','حفظ')}</button>
+ </form>
+}
+export function Performance({a,t,ts,date,log,chart}){
+ const [idx,select]=useState(a.logs[0]?.j??ts.findIndex(x=>!x[3])),[range,filter]=useState(0),[chosen,pick]=useState(null)
+ const current=ts[idx]&&(!ts[idx][3]||a.logs.some(l=>l.j===idx))?idx:ts.findIndex(x=>!x[3])
+ if(current<0)return <p>{t('No active tests','لا توجد اختبارات متاحة')}</p>
+ const [name,unit,up,archived]=ts[current]
+ const rows=a.logs.filter(l=>l.j===current&&(!range||Date.now()-l.time<=range*86400000))
+ const points=rows.slice().reverse(),values=points.map(l=>l.v)
+ const low=Math.min(...values),high=Math.max(...values),best=up?high:low
+ const start=points[0]?.time,span=rows[0]?.time-start
+ const coords=points.map(({time,v},i)=>[42+266*(span?(time-start)/span:i/Math.max(1,points.length-1)),high===low?78:138-120*(v-low)/(high-low)])
+ const active=rows.find(l=>l.id===chosen)||rows[0]
+ const percent=values.length>1?(rows[0].v-values[0])/values[0]*100*(up?1:-1):null
+ return <div className="performance">
+ <div className="metrics">{ts.map(([title,u],j)=>{
+ if(ts[j][3]&&!a.logs.some(l=>l.j===j))return null
+ const Icon=[Zap,Timer,Shuffle,HeartPulse][j%4],ls=a.logs.filter(l=>l.j===j)
+ return <button key={j} aria-pressed={j===idx} onClick={e=>{select(j);pick(null);const plot=e.currentTarget.closest('.performance').querySelector('.plot');requestAnimationFrame(()=>plot.scrollIntoView({behavior:'smooth'}))}}><span className={'avatar tone'+j%4}><Icon/></span><b>{title}{ts[j][3]&&<small>{t('Archived','مؤرشف')}</small>}</b><strong>{ls[0]?.v??'—'} <small>{u}</small></strong>{ls.length>1?chart(ls,j):<small>{ls.length?date(ls[0].time):t('No results','بدون نتائج')}</small>}</button>
+ })}</div>
+ <div className="plot"><div className="line"><h2>{name}</h2><select aria-label="Time range" value={range} onChange={e=>{filter(+e.target.value);pick(null)}}><option value={0}>{t('All time','كل المدة')}</option><option value={30}>{t('30 days','٣٠ يوم')}</option><option value={90}>{t('90 days','٩٠ يوم')}</option></select></div>
+ {!!rows.length&&<div className="vitals"><div>{t('Latest','الأحدث')}<strong>{rows[0].v}</strong></div><div>{t('Best','الأفضل')}<strong>{best}</strong></div><div>{t('Improvement','التحسن')}<strong dir="ltr" className={percent<0?'bad':'gain'}>{percent===null?'—':(percent>0?'+':'')+percent.toFixed(1)+'%'}</strong></div></div>}
+ {points.length>1?<><svg className="progressgraph" dir="ltr" role="img" aria-label={name+' '+unit} viewBox="0 0 326 158">
+ <defs><linearGradient id="fade" x1="0" x2="0" y1="0" y2="1"><stop stopColor="currentColor" stopOpacity=".22"/><stop offset="100%" stopColor="currentColor" stopOpacity=".01"/></linearGradient></defs>
+ {(high===low?[0.5]:[0,.5,1]).map(r=><g key={r}><path d={'M42 '+(18+r*120)+'h266'} stroke="currentColor" strokeDasharray="3 3" opacity=".24"/><text x="35" textAnchor="end" y={22+r*120} fill="var(--sub)" fontSize="10">{+(high-(high-low)*r).toFixed(3)}</text></g>)}
+ <polygon points={'42,148 '+coords.join(' ')+' 308,148'} fill="url(#fade)"/>
+ <polyline points={coords.join(' ')} fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinejoin="round"/>
+ {coords.map(([x,y],i)=><circle key={i} cx={x} cy={y} r={points[i]===active?6:3.5} stroke="var(--card)" strokeWidth="2" fill="currentColor" onClick={()=>pick(points[i].id)}><title>{date(points[i].time)+' · '+points[i].v+' '+unit}</title></circle>)}</svg>
+ <div className="axis" dir="ltr"><small>{date(start)}</small><small>{date(rows[0].time)}</small></div></>:<p>{t('Two results are needed to show a trend.','محتاج نتيجتين لعرض تطور الأداء.')}</p>}
+ <div className="line"><small>{t('Change since first result in range','التغير من أول نتيجة في الفترة')} · {up?t('Higher is better','الأعلى أفضل'):t('Lower is better','الأقل أفضل')}</small>{log&&!archived&&<button className="primary" onClick={()=>log(a.i,current)}><Plus/>{t('Log result','سجّل نتيجة')}</button>}</div>
+ {rows.map((l,k)=><button key={l.id||k} className={'record '+(l===active?'selected':'')} onClick={()=>pick(l.id)}><span>{date(l.time)} · {new Date(l.time).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}<small>{l.by}</small></span><b>{l.v} {unit}</b></button>)}
+ </div></div>
+}
+export function Athlete({report,a,data,t,avatar,ts,date,chart,log,admin,offline,task,busy,edit,transfer,close}){
+ const [tab,set]=useState(0)
+ const coach=data.coaches[a.c],bio={...a.bio,nationality:countryName(a.bio?.nationality,t('en','ar')),position:positionName(a.bio?.position,t('en','ar'))},health=a.health
+ const actions=admin&&!offline
+ const tabs=[t('Performance','الأداء'),t('Details','البيانات'),t('Medical','الطبي')]
+ function photo(e){const file=e.target.files[0];if(file)task(()=>upload(file,a.id,data.user.id));e.target.value=''}
+ const info=(fields,values)=><dl className="facts">{fields.map(([k,en,ar])=><div key={k}><dt>{t(en,ar)}</dt><dd>{values[k]||'—'}</dd></div>)}</dl>
+ return <>
+ <div className="playerbanner"><div className="headshot">{portrait(a,avatar)}
+ {actions&&data.storage&&<label title={t('Change photo','تغيير الصورة')}><Camera/><input type="file" disabled={busy} aria-label="Upload portrait" accept="image/jpeg,image/png,image/webp" onChange={photo}/></label>}</div>
+ <div><h2>{a.name}</h2><span>{[bio.number&&'#'+bio.number,bio.position,a.club].filter(Boolean).join(' · ')}</span><small>{t('Coach','المدرب')} · {coach?.name||t('Unassigned','بدون مدرب')}</small></div></div>
+ {!offline&&<Share key={a.id+a.revision} a={a} t={t} uid={data.user.id} log={log} report={report}/>}
+ {actions&&<div className="actions"><button disabled={busy} onClick={edit}><Pencil/>{t('Edit profile','تعديل الملف')}</button><button disabled={busy} onClick={transfer}><ArrowLeftRight/>{t('Transfer & access','النقل والصلاحيات')}</button><button disabled={busy} className="danger" onClick={async()=>{if(await ask(t('Delete '+a.name+'? The profile and results will move to Deleted players.','حذف '+a.name+'؟ هتقدر تسترجع الملف والنتائج من اللاعبين المحذوفين.')))task(async()=>{await api('athletes/'+a.id,{action:'delete',version:a.version,revision:a.revision},data.user.id);close()})}}><Trash2/>{t('Delete','حذف')}</button></div>}
+ {!offline&&<div className="vitals">{[[t('Age','العمر'),age(bio.dob)],[t('Height · cm','الطول · سم'),bio.height],[t('Weight · kg','الوزن · كجم'),bio.weight],[t('Results','النتائج'),a.logs.length]].map(([label,v])=><div key={label}>{label}<strong>{v===''||v==null?'—':v}</strong></div>)}</div>}
+ {offline?<button className="primary mt-3" onClick={()=>log(a.i)}><Plus/>{t('Log result','سجّل نتيجة')}</button>:<>
+ <div className="athnav">{tabs.map((label,i)=>(i!==2||health)&&<button key={i} aria-pressed={i===tab} onClick={()=>set(i)}>{label}</button>)}</div>
+ {tab===0&&<Performance {...{a,t,ts,date,log,chart}}/>}
+ {tab===1&&info(basic,{...a,...bio})}
+ {tab===2&&health&&<>{info(medical,{...health,note:a.note})}<h2>{t('Medical timeline','السجل الطبي')}</h2>{!health.history?.length&&<p>{t('No events recorded','لا توجد أحداث مسجلة')}</p>}{health.history?.map((h,i)=><div className="eventrow" key={i}><small>{h.date}</small>{h.description}</div>)}</>}
+ </>}
+ </>
+}
+export function Archive({items,data,t,task,busy,close}){
+ return <>{!items.length&&<p>{t('No deleted players','لا يوجد لاعبون محذوفون')}</p>}{items.map(a=><form className="restore" key={a.id} onSubmit={e=>{e.preventDefault();const coach=new FormData(e.currentTarget).get('coach');task(async()=>{await api('athletes/'+a.id,{action:'restore',version:a.version,coach},data.user.id);close()})}}><b>{a.name} · {a.club}</b><select name="coach" defaultValue=""><option value="">{t('Unassigned','بدون مدرب')}</option>{data.coaches.filter(c=>c.enabled).map(c=><option value={c.id} key={c.id}>{c.name}</option>)}</select><button className="primary" disabled={busy}><RotateCcw/>{t('Restore without medical access','استرجاع بدون صلاحية طبية')}</button></form>)}</>
+}

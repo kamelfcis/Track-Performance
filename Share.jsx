@@ -1,0 +1,95 @@
+import {ask,notifyUser} from './feedback.jsx'
+import React,{useState,useEffect} from 'react'
+import {Share2,LockKeyhole,Copy,Clock3,LoaderCircle,ShieldCheck,MessageCircle,Plus} from 'lucide-react'
+import {api} from './auth.jsx'
+import './share.css'
+
+import {whatsAppNumber,positionName} from './player-data.mjs'
+export function Share({a,t,uid,log,report}){
+ const [open,O]=useState(false),[minutes,M]=useState(15),[state,S]=useState({}),[busy,B]=useState(false),[error,E]=useState(''),[copied,C]=useState(false)
+ const phone=whatsAppNumber(a.bio),{active,link}=state
+ async function act(action){
+ if(busy)return
+ B(true);E('');C(false)
+ try{const result=await api('share/'+a.id,{action,minutes,version:a.version,revision:a.revision},uid)
+ S(result)
+ if(result.active)M(result.active.minutes)
+ }catch{E(t('Unable to update. Refresh the profile and retry.','تعذر التحديث. حدّث الملف وحاول تاني.'))}finally{B(false)}
+ }
+ useEffect(()=>{
+ if(!open||!active)return
+ const update=async()=>{try{
+ const r=await api('share/'+a.id,{action:'status'},uid)
+ S(prev=>prev.active===active&&(!r.active||r.active.expires!==active.expires||r.active.opened!==active.opened)?r:prev)
+ }catch{}}
+ const timer=setInterval(update,15000)
+ window.addEventListener('focus',update)
+ return ()=>{clearInterval(timer);window.removeEventListener('focus',update)}
+ },[open,active,a.id,uid])
+ const msg=t('Your private AA Performance profile. Open once within 24 hours. Viewing time: ','ملفك الخاص من AA Performance. افتحه مرة واحدة خلال ٢٤ ساعة. مدة العرض ')+minutes+t(' min.',' دقيقة.')+'\n'+link
+ return <><div className="sharetools">
+ <button className="primary" onClick={()=>log(a.i)}><Plus/>{t('Log result','سجّل نتيجة')}</button>
+ <button aria-expanded={open} onClick={()=>{if(!open&&!link)act('status');O(!open)}}>{phone?<MessageCircle className="waicon"/>:<Share2/>}{t('Share','مشاركة')}</button>
+ <button onClick={report}>{t('PDF report','تقرير PDF')}</button></div>
+ {open&&<section className="sharebox">
+ <strong><ShieldCheck/>{t('Private profile · Read only','ملف خاص · عرض فقط')}</strong>
+ <small>{t('Photo, sports profile and test history. No medical or contact details. Open once within 24 hours.','الصورة والبيانات الرياضية والنتائج فقط، بدون بيانات طبية أو اتصال. فتح مرة واحدة خلال ٢٤ ساعة.')}</small>
+ {active&&<p>{active.opened?t('Viewing until ','المشاهدة حتى '):t('Unused · open by ','لم يُفتح · صالح حتى ')}{new Date(active.expires).toLocaleString()} · {active.minutes} {t('min','د')}</p>}
+ {busy?<span role="status"><LoaderCircle className="spin"/></span>:link?<><input aria-label="Private URL" dir="ltr" value={link} readOnly onFocus={e=>e.target.select()}/>
+ <div className="sharerow">{phone&&<a className="whats" target="_blank" rel="noopener noreferrer" href={'https://wa.me/'+phone+'?text='+encodeURIComponent(msg)}><MessageCircle/> WhatsApp <b dir="ltr">+{phone}</b></a>}
+ <button onClick={async()=>{try{await navigator.clipboard.writeText(link);C(true)}catch{E(t('Select the link to copy manually','حدد الرابط لنسخه يدويًا'))}}}><Copy/>{copied?t('Copied','تم النسخ'):t('Copy','نسخ')}</button></div></>:<>
+ <b>{t('Minutes after opening','دقائق المشاهدة بعد الفتح')}</b>
+ <div className="sharetimes">{[5,15,30,60].map(n=><button key={n} aria-pressed={minutes===n} onClick={()=>M(n)}>{n}</button>)}</div>
+ <button className="primary issue" onClick={async()=>{if(!active||await ask(t('End previous access and create a new link?','إنهاء الوصول السابق وإصدار رابط جديد؟')))act('issue')}}><Share2/>{active?t('Replace link','استبدال الرابط'):t('Create one-time link','إنشاء رابط لمرة واحدة')}</button></>}
+ {!phone&&<small>{t('Add a mobile number with country code for WhatsApp, or copy the link.','أضف رقم الموبايل بمفتاح الدولة لواتساب أو انسخ الرابط.')}</small>}
+ {active&&<button disabled={busy} className="danger cancelshare" onClick={()=>act('revoke')}>{t('Revoke access','إلغاء الوصول')}</button>}
+ {error&&<p role="alert">{error}</p>}</section>}</>
+}
+
+const key=new URLSearchParams(location.hash.slice(1)).get('view')
+export const guest=location.hostname==='view.trackplayer.abdelrhmanabdelkhalek.com'||key!==null||location.hash==='#profile'
+if(guest)history.replaceState(null,'','/#profile')
+export function Guest({Performance}){
+ const [ar,A]=useState((localStorage.lang||navigator.language).startsWith('ar')),[viewer,V]=useState(key===null?sessionStorage.tpview:null),[data,D]=useState(null),[busy,B]=useState(false),[error,E]=useState(false),[left,L]=useState(0),[photo,P]=useState('')
+ const t=(en,arabic)=>ar?arabic:en
+ function end(){sessionStorage.removeItem('tpview');D(null);P('');V(null);E(true)}
+ async function start(){
+ B(true)
+ try{const {viewer}=await api('viewer/open',{key});sessionStorage.tpview=viewer;V(viewer)}catch{end()}finally{B(false)}
+ }
+ useEffect(()=>{
+ document.documentElement.dir=ar?'rtl':'ltr'
+ document.documentElement.lang=ar?'ar':'en'
+
+ },[ar])
+ useEffect(()=>{
+ if(!viewer)return
+ let stopped=false,until=0,url,last=Date.now()
+ const check=async(light=false)=>{
+ try{
+ const r=await api('viewer/read',{viewer,check:light})
+ if(stopped)return
+ last=Date.now();until=last+r.remaining;L(Math.ceil(r.remaining/1000))
+ if(!light){
+ D(r)
+ if(r.photo)fetch('/api/viewer/read',{method:'POST',headers:{'Content-Type':'application/json','X-AA':'1'},body:JSON.stringify({viewer,photo:true})}).then(r=>r.ok?r.blob():null).then(blob=>{if(blob&&!stopped){url=URL.createObjectURL(blob);P(url)}}).catch(()=>{})
+ }
+ }catch{if(!stopped)end()}
+ }
+ check()
+ const timer=setInterval(()=>{if(until){const remain=Math.ceil((until-Date.now())/1000);if(remain<=0||Date.now()-last>25000)end();else L(remain)}},1000)
+ const poll=setInterval(()=>check(true),12000)
+ const resume=()=>{if(document.visibilityState==='visible'){if(until&&Date.now()>=until)end();else check(true)}}
+ document.addEventListener('visibilitychange',resume)
+ window.addEventListener('offline',end)
+ return ()=>{stopped=true;clearInterval(timer);clearInterval(poll);document.removeEventListener('visibilitychange',resume);window.removeEventListener('offline',end);if(url)URL.revokeObjectURL(url)}
+ },[viewer])
+ const tests=[],logs=data?.logs.map((l,id)=>{let j=tests.findIndex(x=>x[4]===l.test);if(j<0)j=tests.push([l.name,l.unit,l.up,false,l.test])-1;return {...l,id,j}})
+ return <div className="guest"><div className="guestbrand"><img src="/192.png" width="38" alt=""/>AA Performance<button onClick={()=>A(!ar)}>{ar?'EN':'عربي'}</button></div>
+ {data?<><div className="playerbanner">{photo&&<img src={photo} alt=""/>}<div><h2>{data.name}</h2>{[data.number&&'#'+data.number,positionName(data.position,t('en','ar')),data.club].filter(Boolean).join(' · ')}</div></div>
+ <div className="guestbar"><Clock3/><strong dir="ltr">{Math.floor(left/60)}:{String(left%60).padStart(2,'0')}</strong>{t('remaining','متبقي')}<button onClick={()=>{api('viewer/close',{viewer}).catch(()=>{});end()}}>{t('Close','إغلاق')}</button></div>
+ <h2>{t('Your performance','تطور أدائك')}</h2>
+ {logs.length?<Performance a={{logs}} ts={tests} t={t} chart={()=>null} date={x=>new Date(x).toLocaleDateString(ar?'ar-EG':'en-GB')}/>:<p>{t('No results yet','لم تُسجل نتائج بعد')}</p>}</>:<section className="guestintro"><LockKeyhole/>
+ {error||(!key&&!viewer)?<><h2>{t('Access ended','انتهى الوصول')}</h2><p>{t('This session is unavailable. Ask your coach for a new link.','الجلسة غير متاحة. اطلب رابطًا جديدًا من مدربك.')}</p></>:viewer?<LoaderCircle className="spin"/>:<><h2>{t('Your performance profile','ملف أدائك الرياضي')}</h2><p>{t('A private, read-only view of your results. This link works once. Your timer starts when you open the profile.','شاهد نتائجك وتطورك بشكل خاص. الرابط لمرة واحدة والوقت بيبدأ لما تضغط عرض ملفي.')}</p><button className="primary" disabled={busy} onClick={start}>{busy?<LoaderCircle className="spin"/>:<ShieldCheck/>}{t('View my profile','عرض ملفي')}</button></>}
+ </section>}</div>
+}

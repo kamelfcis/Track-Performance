@@ -1,0 +1,38 @@
+body{--rule:color-mix(in srgb,var(--sub) 32%,var(--card))}
+.rosterbox,.latest,.coachreport,.coachinfo,.testcard,.plot,.reportwrap{border:1px solid var(--rule);overflow:hidden;border-radius:16px;background:var(--card)}
+.row,.member,.testmanage,.fieldrow,.record,.coachline,.leader{border-color:var(--rule)}
+.row{overflow-wrap:anywhere}
+.headings,.coachreport div.coachline{background:var(--bg);font-weight:800;color:var(--fg)}
+.record+.record{border-top:1px solid var(--rule)}
+.coachreport .coachline{padding:13px 8px}
+.coachreport div.coachline{border-top:1px solid var(--rule)}
+.player .plot{margin-top:16px;padding:10px 14px}
+.player .record{border-radius:6px}
+.emptylist,.coachinfo>p:last-child,.catalog+p,.coachgrid+p,.fieldrows>p,.latest>p:last-child,.app-empty,.dialog>p:only-of-type{text-align:center}
+.emptylist,.latest>p:last-child,.coachinfo>p:last-child,.catalog+p,.coachgrid+p,.fieldrows>p{display:grid;place-content:center;justify-items:center;gap:10px;min-height:128px;padding:25px 20px;color:var(--sub)}
+.emptylist,.latest>p:last-child{border-top:1px solid var(--rule)}
+.emptylist{min-height:195px}
+.emptylist svg{width:48px;height:48px;background:var(--tint);padding:12px;color:var(--blue);border-radius:16px}
+.emptylist b{color:var(--fg);font-size:16px}
+.emptylist small{margin:0}
+@media(min-width:651px){
+.row>*:not(:first-child):not(svg){border-inline-start:1px solid var(--rule);padding-inline-start:10px;min-height:22px}
+.row{column-gap:6px}
+}
+.reportwrap{max-width:700px;padding:24px}
+.dialog .reportwrap{padding:0;border:0}
+.reportform{gap:18px}
+.reportform label{min-width:0}
+.reportform select,.reportform input{margin-top:7px;max-width:100%;font-size:15px}
+.reportperiod,.daterange{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:8px}
+.reportperiod button{padding:12px 2px;border-radius:10px;border:1px solid var(--rule);font-size:12px;justify-content:center}
+.reportperiod [aria-pressed=true]{background:var(--tint);border-color:var(--blue);color:var(--blue)}
+.daterange{grid-template-columns:repeat(2,minmax(0,1fr))}
+.daterange input[type=date]{appearance:none;min-width:0;padding-inline:5px;font-size:13px}
+.reportsummary{display:flex;align-items:center;gap:16px;padding:17px;border-radius:14px;color:white;background:linear-gradient(110deg,#0b2037,#006fa7);overflow-wrap:anywhere}
+.reportsummary svg{width:32px;height:32px}
+.reportsummary small{color:#c8edff;font-weight:600}
+.reportform small{line-height:1.65}
+.reportform .primary{min-height:48px}
+.pdfbutton{margin:14px 0 0;color:var(--blue);font-weight:750}
+@media(max-width:620px){.reportwrap{padding:16px}.reportform select{font-size:16px}.rosterbox>.line{gap:6px}.rosterbox .search{gap:5px}.player .plot{padding-inline:9px}}

@@ -34,6 +34,7 @@ export function AthleteForm({a,admin,t,data,task,busy,close,target}){
  if(pending||busy)return
  const form=e.currentTarget
  const f=Object.fromEntries(new FormData(form))
+ if(!f.phoneCountry){form.querySelector('[data-picker=phoneCountry]').click();return}
  const phone=normalizePhone(f.phone,f.phoneCountry)
  if(!phone){
  form.elements.phone.focus()
@@ -123,3 +124,4 @@ export function Athlete({report,a,data,t,avatar,ts,date,chart,log,admin,offline,
 export function Archive({items,data,t,task,busy,close}){
  return <>{!items.length&&<p>{t('No deleted players','لا يوجد لاعبون محذوفون')}</p>}{items.map(a=><form className="restore" key={a.id} onSubmit={e=>{e.preventDefault();const coach=new FormData(e.currentTarget).get('coach');task(async()=>{await api('athletes/'+a.id,{action:'restore',version:a.version,coach},data.user.id);close()})}}><b>{a.name} · {a.club}</b><select name="coach" defaultValue=""><option value="">{t('Unassigned','بدون مدرب')}</option>{data.coaches.filter(c=>c.enabled).map(c=><option value={c.id} key={c.id}>{c.name}</option>)}</select><button className="primary" disabled={busy}><RotateCcw/>{t('Restore without medical access','استرجاع بدون صلاحية طبية')}</button></form>)}</>
 }
+

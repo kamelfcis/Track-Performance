@@ -29,7 +29,7 @@ try{
  await ui.getByText('Add player',{exact:true}).click()
  assert.equal(await ui.inputValue('.athform [name=coach]'),'')
  await ui.fill('.athform [name=name]',name)
- await ui.selectOption('[name=phoneCountry]','US')
+ await ui.click('[data-picker=phoneCountry]');await ui.click('[data-code=US]')
  await ui.fill('.athform [name=phone]','+12025550123')
  await ui.click('.athform [type=submit]')
  await ui.locator('button.row').filter({hasText:name}).waitFor()

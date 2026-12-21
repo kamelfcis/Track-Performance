@@ -1,0 +1,47 @@
+.flagIcon{display:inline-block;flex:none;width:24px;height:18px;background-image:url('./flags.webp');background-size:1600% 1600%;border-radius:3px;box-shadow:0 0 0 1px #0b305022;overflow:hidden}
+.pickField,.choiceLabel{min-width:0}
+.choiceLabel{font-size:13px;display:block}
+.choiceLabel .pickField{margin-top:5px}
+.positionField .pickField+label{margin-top:10px}
+.pickTrigger,.phoneLine{display:flex;align-items:center;width:100%;height:49px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--fg);padding:0 13px;gap:10px;font-size:15px}
+.pickTrigger[aria-expanded=true],.phoneLine:focus-within,.phoneLine:has([aria-expanded=true]){border-color:var(--blue);box-shadow:0 0 0 3px var(--tint)}
+.pickTrigger svg{width:18px;color:var(--sub)}
+.pickTrigger .pickChevron{width:16px;margin-inline-start:auto}
+.pickTrigger[aria-expanded=true] .pickChevron{transform:rotate(180deg)}
+.pickLabel{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.emptyPick{color:var(--sub);font-weight:550}
+.athform .contactPair{display:grid;grid-template-columns:minmax(0,1fr);gap:6px}
+.phoneLine{height:51px;padding:0;gap:0;overflow:hidden}
+.phoneLine .phoneFlag{flex:none}
+.phoneLine .pickTrigger{padding:0 10px;gap:7px;font-size:14px;height:49px;border:0;border-radius:0;background:var(--tint);box-shadow:none}
+.phoneLine .pickLabel{font-weight:800}
+.athform .phoneLine input[type=tel]{margin:0;padding:0 12px;background:transparent;flex:1;border:0;outline:none;box-shadow:none;height:100%;width:0;min-width:0;letter-spacing:.25px;font-variant-numeric:tabular-nums}
+.pickPanel{display:flex;flex-direction:column;z-index:9500;background:var(--card);color:var(--fg);border:1px solid var(--line);box-shadow:0 12px 42px #03182b35;border-radius:18px;padding:10px;overflow:hidden;width:min(355px,calc(100vw - 26px));max-height:min(415px,var(--radix-popover-content-available-height));outline:none}
+.pickTitle{display:flex;align-items:center;gap:12px;padding:0 3px 8px 6px;font-size:16px}
+.pickTitle b{margin-inline-end:auto;font-weight:800}
+.pickTitle button{height:33px;font-size:13px;color:var(--blue)}
+.pickTitle button:last-child{width:33px;justify-content:center;border-radius:50%;color:var(--sub);background:var(--bg)}
+.pickTitle svg{width:17px}
+.pickSearch{display:flex;align-items:center;background:var(--bg);border:1px solid var(--line);border-radius:11px;padding-inline:12px;gap:8px;margin-bottom:7px}
+.pickSearch:focus-within{border-color:var(--blue)}
+.pickSearch svg{width:17px;color:var(--sub)}
+.pickSearch input[type=search]{outline:0;border:0;padding:10px 0;color:var(--fg);font-size:16px;box-shadow:none;background:transparent}
+.pickList{min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;touch-action:pan-y}
+.pickList button{padding:9px 10px;width:100%;min-height:46px;border-radius:10px;gap:11px;font-size:14px}
+.pickList button[data-active=true],.pickList button:hover{background:var(--bg)}
+.pickList button[aria-selected=true]{background:var(--tint);color:var(--blue)}
+.pickName{margin-inline-end:auto}
+.pickCheck{width:17px;color:var(--blue)}
+.callingCode{font-size:13px;color:var(--sub);font-variant-numeric:tabular-nums}
+.posTag{background:var(--tint);color:var(--blue);font-size:11px;font-weight:850;min-width:40px;border-radius:7px;text-align:center;padding:5px 4px}
+.pickPanel p{color:var(--sub);padding:15px 8px;text-align:center}
+@media(prefers-reduced-motion:no-preference){.pickChevron{transition:transform .15s}.pickPanel{animation:softOpen .15s ease-out}}
+@media(max-width:600px),(max-height:480px){
+ [data-radix-popper-content-wrapper]:has(>.pickPanel){
+  top:calc(var(--picker-top,0px) + 12px + env(safe-area-inset-top,0px))!important;
+  left:50%!important;transform:translateX(-50%)!important;right:auto!important;bottom:auto!important;
+  border-radius:18px;box-shadow:0 0 0 150vmax #03172a73;
+ }
+ .pickPanel{max-height:calc(var(--picker-height,100dvh) - 24px - env(safe-area-inset-top,0px));width:min(420px,calc(100vw - 24px))}
+ .pickPanel .pickList{max-height:min(46dvh,355px)}
+}

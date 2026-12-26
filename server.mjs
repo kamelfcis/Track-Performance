@@ -118,9 +118,16 @@ api.post('/touch',async(req,res)=>{
 const validView=' FROM profile_links p JOIN athletes a ON a.id=p.athlete JOIN users u ON p.issuer=u.id WHERE NOT a.archived AND a.version=p.version AND a.revision=p.revision AND u.enabled=1 AND (u.admin=1 OR a.coach=u.id) AND p.expires>?'
 const viewKey=value=>{check(typeof value==='string'&&/^[a-f0-9]{64}$/.test(value),410);return hash(value)}
 api.post('/viewer/open',rateLimit({windowMs:60000,limit:90,skipSuccessfulRequests:true,legacyHeaders:false}),async({body},res)=>{
- const viewer=token()
+ // Bind retries to this browser's random opening attempt, without extending expiry.
+ const retry=body.attempt!==undefined
+ const viewer=retry?hash('open:'+viewKey(body.key)+':'+viewKey(body.attempt)):token()
  const minutes=await transaction(async()=>{
  const row=await one('SELECT p.athlete,p.minutes,a.name'+validView+' AND p.secret=? FOR UPDATE OF p',Date.now(),viewKey(body.key))
+ if(!row&&retry){
+ const previous=await one('SELECT p.minutes'+validView+' AND p.viewer=?',Date.now(),hash(viewer))
+ check(previous,410)
+ return previous.minutes
+ }
  check(row,410)
  check(await run('UPDATE profile_links SET secret=NULL,viewer=?,expires=? WHERE athlete=? AND secret=? AND expires>?',hash(viewer),Date.now()+row.minutes*60000,row.athlete,hash(body.key),Date.now()),410)
  await run('INSERT INTO audit(time,actor,event,target,who,subject) VALUES(?,NULL,?,?,?,?)',Date.now(),'share opened',row.athlete,'Guest',row.name)
@@ -348,7 +355,30 @@ api.post('/results/batch',async({user,body},res)=>{
  res.json({statuses})
 })
 const reportLimit=rateLimit({windowMs:60000,limit:12,keyGenerator:req=>req.user.id,legacyHeaders:false})
-api.post('/reports/:id',reportLimit,async(req,res)=>{
+// Bound the queue before loading private files or starting Chrome.
+let activeReports=0
+const reportQueue=[]
+async function runReport(req,res){
+ if(activeReports>=2){
+ check(reportQueue.length<16,429)
+ await new Promise((resolve,reject)=>{
+ const grant=()=>{clearTimeout(timer);resolve()}
+ const timer=setTimeout(()=>{
+ reportQueue.splice(reportQueue.indexOf(grant),1)
+ reject(Object.assign(Error('Report queue timeout'),{status:429}))
+ },30000)
+ reportQueue.push(grant)
+ })
+ }else activeReports++
+ try{
+ if(!res.destroyed)await generateReport(req,res)
+ }finally{
+ if(reportQueue.length)reportQueue.shift()()
+ else activeReports--
+ }
+}
+api.post('/reports/:id',reportLimit,runReport)
+async function generateReport(req,res){
  const {user:u,params:{id},body:{from,to,lang}}=req
  check(validRange(from,to)&&['ar','en'].includes(lang))
  const a=await access(u,id)
@@ -374,7 +404,7 @@ api.post('/reports/:id',reportLimit,async(req,res)=>{
  check(a.version===fresh.version&&a.revision===fresh.revision&&a.photo===fresh.photo,409)
  await audit(u.id,'report '+from+' '+to+' '+lang,id,a.name)
  res.attachment('TrackPlayer-'+from+'-'+to+'.pdf').type('application/pdf').send(pdf)
-})
+}
 function trainingDay(day){
  check(typeof day==='string'&&/^20\d\d-\d\d-\d\d$/.test(day))
  const d=new Date(day+'T00:00:00Z')
@@ -741,3 +771,7 @@ app.use((e,req,res,next)=>{
 export const server=app.listen(port,'127.0.0.1',()=>console.log(origin))
 
 
+
+// Keep origin sockets available beyond the upstream idle window.
+server.keepAliveTimeout=100000
+server.headersTimeout=110000

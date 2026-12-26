@@ -55,13 +55,14 @@ export function Share({a,t,uid,log,report}){
 const key=new URLSearchParams(location.hash.slice(1)).get('view')
 export const guest=location.hostname==='view.trackplayer.abdelrhmanabdelkhalek.com'||key!==null||location.hash==='#profile'
 if(guest)history.replaceState(null,'','/#profile')
+const attempt=guest?Array.from(crypto.getRandomValues(new Uint8Array(32)),v=>v.toString(16).padStart(2,'0')).join(''):null
 export function Guest({Performance}){
  const [ar,A]=useState((localStorage.lang||navigator.language).startsWith('ar')),[viewer,V]=useState(key===null?sessionStorage.tpview:null),[data,D]=useState(null),[busy,B]=useState(false),[error,E]=useState(false),[left,L]=useState(0),[photo,P]=useState('')
  const t=(en,arabic)=>ar?arabic:en
  function end(){sessionStorage.removeItem('tpview');D(null);P('');V(null);E(true)}
  async function start(){
  B(true)
- try{const {viewer}=await api('viewer/open',{key});sessionStorage.tpview=viewer;V(viewer)}catch{end()}finally{B(false)}
+ try{const {viewer}=await api('viewer/open',{key,attempt});sessionStorage.tpview=viewer;V(viewer)}catch{end()}finally{B(false)}
  }
  useEffect(()=>{
  document.documentElement.dir=ar?'rtl':'ltr'

@@ -225,7 +225,10 @@ try{
  assert.equal((await req(admin,np)).files.length,2)
  await req(other,np,null,403)
  const outLink=await req(c,'share/'+a.id,{action:'issue',visibility:['plan'],minutes:5,version:3,revision:a.revision})
- const {viewer}=await req({},'viewer/open',{key:outLink.link.split('=')[1]})
+ const opening={key:outLink.link.split('=')[1],attempt:'a'.repeat(64)}
+ const {viewer}=await req({},'viewer/open',opening)
+ assert.equal((await req({},'viewer/open',opening)).viewer,viewer)
+ await req({},'viewer/open',{...opening,attempt:'b'.repeat(64)},410)
  const pub=await req({},'viewer/read',{viewer})
  assert.equal(pub.plan.text,'QA Meal')
  assert.equal(pub.plan.files.length,1)

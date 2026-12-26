@@ -1,10 +1,11 @@
+import {request} from './transport.mjs'
 import {ask,notifyUser} from './feedback.jsx'
 import React,{useEffect,useState} from 'react'
 import {get,set,del,entries,setMany,delMany} from 'idb-keyval'
 import {Mail,LockKeyhole,Eye,EyeOff,LoaderCircle,ArrowRight,Languages} from 'lucide-react'
 export async function api(path,data,uid){
  const photo=data instanceof Blob
- const r=await fetch('/api/'+path,{method:data?'POST':'GET',cache:'no-store',headers:{'X-AA':'1','X-User':uid||'','Content-Type':photo?'image/jpeg':'application/json'},body:data?(photo?data:JSON.stringify(data)):undefined})
+ const r=await request('/api/'+path,{method:data?'POST':'GET',cache:'no-store',headers:{'X-AA':'1','X-User':uid||'','Content-Type':photo?'image/jpeg':'application/json'},body:data?(photo?data:JSON.stringify(data)):undefined})
  if(!r.ok)throw Object.assign(Error(),{status:r.status})
  return r.json()
 }

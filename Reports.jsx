@@ -1,3 +1,4 @@
+import {request} from './transport.mjs'
 import {Visibility} from './Visibility.jsx'
 import {defaults} from './visibility.mjs'
 import React,{useState} from 'react'
@@ -23,7 +24,7 @@ export default function Reports({people,t,ar,data,offline,initial,pending}){
  if(!a||busy||offline||!valid)return
  B(true);E('')
  try{
- const r=await fetch('/api/reports/'+a.id,{method:'POST',headers:{'X-AA':'1','X-User':data.user.id,'Content-Type':'application/json'},body:JSON.stringify({from,to,lang,visibility}),cache:'no-store'})
+ const r=await request('/api/reports/'+a.id,{method:'POST',headers:{'X-AA':'1','X-User':data.user.id,'Content-Type':'application/json'},body:JSON.stringify({from,to,lang,visibility}),cache:'no-store'})
  if(!r.ok||!r.headers.get('content-type')?.includes('application/pdf'))throw Error(String(r.status))
  const url=URL.createObjectURL(await r.blob()),link=document.createElement('a')
  link.href=url;link.download='TrackPlayer-'+(visibility.includes('identity')?a.name:'report').replace(/[^\p{L}\p{N}-]/gu,'_')+'-'+from+'-'+to+'.pdf'

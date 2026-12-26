@@ -1,3 +1,5 @@
+import BodyHistory from './BodyHistory.jsx'
+import {bodyDay} from './body-trend.mjs'
 import React,{useState,useEffect} from 'react'
 import {Apple,Activity,NotebookPen,HeartPulse,Paperclip,Pill,Target,Utensils,Download,Trash2,Save} from 'lucide-react'
 import {api} from './auth.jsx'
@@ -24,6 +26,7 @@ export function SharedPlan({plan,viewer,t}){
  {!plan.text&&!plan.files.length&&<small>{t('No plan yet','لم يُضف نظام بعد')}</small>}</section>
 }
 export default function Nutrition({a,t,uid,storage,onPlanChange}){
+ const [day,setDay]=useState(bodyDay),[record,recording]=useState(false)
  const path='athletes/'+a.id+'/nutrition'
  const [data,set]=useState(null),[busy,lock]=useState(false),[message,msg]=useState(''),[tick,reload]=useState(0),[dirty,mark]=useState(false)
  useEffect(()=>{
@@ -38,7 +41,7 @@ export default function Nutrition({a,t,uid,storage,onPlanChange}){
  },[path,tick])
  if(!data)return <div role="status">{message?<button onClick={()=>reload(tick+1)}>{message} · {t('Retry','إعادة المحاولة')}</button>:t('Loading…','جاري التحميل…')}</div>
  const d=data.details
- const bind=k=>({name:k,value:d[k]??'',onChange:e=>{set({...data,details:{...d,[k]:e.target.value}});mark(true);msg('')}})
+ const bind=k=>({name:k,value:d[k]??'',onChange:e=>{if(metrics.some(([x])=>x===k))recording(true);set({...data,details:{...d,[k]:e.target.value}});mark(true);msg('')}})
  async function run(fn){
  if(busy)return
  lock(true);msg('')
@@ -48,8 +51,8 @@ export default function Nutrition({a,t,uid,storage,onPlanChange}){
  function save(e){
  e.preventDefault()
  run(async()=>{
- const next=await api(path,{details:d,revision:data.revision,version:a.version},uid)
- set({...data,...next});mark(false);msg(t('Nutrition saved','تم حفظ التغذية'));onPlanChange()
+ const next=await api(path,{details:d,measureDay:record?day:null,revision:data.revision,version:a.version},uid)
+ set({...data,...next});recording(false);setDay(bodyDay());mark(false);msg(t('Nutrition saved','تم حفظ التغذية'));onPlanChange()
  })
  }
  async function remove(f){
@@ -84,8 +87,14 @@ export default function Nutrition({a,t,uid,storage,onPlanChange}){
  const ref=[h.conditions,h.allergies,h.medications,...(h.injuries||[]).map(r=>r.name),...(h.history||[]).map(r=>r.description)].filter(Boolean)
  return <form onSubmit={save} className="nutrition">
  <fieldset disabled={busy}>
- {group(Activity,t('Body Composition (InBody)','تكوين الجسم (InBody)'),<><div className="nutMetrics">{metrics.map(([k,en,ar,unit])=><label key={k}>{t(en,ar)} · {unit}
- {k==='bmi'?<output>{calculateBMI(d)||'—'}</output>:<input type="number" step="any" min={['weight','height'].includes(k)?0.01:0} max={k==='pbf'?100:1000} inputMode="decimal" {...bind(k)}/>}</label>)}</div><small>{t('Height and weight start from the profile. Changes here apply to InBody only.','الطول والوزن يبدأوا من الملف، والتعديل هنا خاص بقياسات InBody.')}</small></>,true)}
+ {group(Activity,t('Body Composition (InBody)','تكوين الجسم (InBody)'),<>
+ <BodyHistory key={data.history.length} rows={data.history} t={t}/>
+ <label>{t('Measurement date','تاريخ القياس')}<input type="date" name="measureDay" min="1900-01-01" max={bodyDay()} required value={day} onChange={e=>setDay(e.target.value)}/></label>
+ <small>{t('Review all values before saving. Changes add a new record without replacing earlier readings.','راجع القيم قبل الحفظ. تعديل القياسات يضيف سجلًا جديدًا ولا يستبدل السابق.')}</small>
+ <div className="nutMetrics">{metrics.map(([k,en,ar,unit])=><label key={k}>{t(en,ar)} · {unit}
+ {k==='bmi'?<output>{calculateBMI(d)||'—'}</output>:<input type="number" step="any" min={['weight','height'].includes(k)?0.01:0} max={k==='pbf'?100:1000} inputMode="decimal" {...bind(k)}/>}</label>)}</div>
+ <button className="primary" type="submit" disabled={!metrics.some(([k])=>k!=='bmi'&&d[k])} onClick={()=>recording(true)}>{t('Save new measurement','حفظ قياس جديد')}</button>
+ <small>{t('Height and weight start from the profile. Changes here apply to InBody only.','الطول والوزن يبدأوا من الملف، والتعديل هنا خاص بقياسات InBody.')}</small></>,true)}
  {group(NotebookPen,t('Observations','الملاحظات'),text('observations'))}
  {group(HeartPulse,t('Medical Case & History','الحالة والتاريخ الطبي'),<>{ref.length>0&&<aside><b>{t('From player profile','من ملف اللاعب')}</b><p>{ref.join(' · ')}</p></aside>}{medicalNutrition.map(([k])=>text(k))}</>)}
  {group(Paperclip,t('Private files','الملفات الخاصة'),<><small>{t('Never included in player links or reports.','لا تظهر في الروابط أو التقارير.')}</small>{files('private')}</>)}

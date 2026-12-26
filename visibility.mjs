@@ -10,6 +10,7 @@ export const sections={
  goals:['Monthly Goals','الأهداف الشهرية'],
  weekly:['Weekly Training Log','سجل التدريب الأسبوعي'],
  notes:['Absence reasons & weekly notes','أسباب الغياب وملاحظات الأسبوع'],
+ inbody:['InBody history & charts','سجل InBody والرسوم'],
  plan:['Nutrition Plan & plan files','النظام الغذائي ومرفقاته'],
  injuries:['Injury History','سجل الإصابات']
 }

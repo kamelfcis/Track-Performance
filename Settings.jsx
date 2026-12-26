@@ -47,6 +47,7 @@ const actions={
  invite:['Invited coach','دعوة مدرب'],reinvite:['Replaced invitation','تجديد دعوة'],enable:['Enabled coach','تفعيل مدرب'],disable:['Disabled coach','إيقاف مدرب'],edit:['Edited coach','تعديل بيانات مدرب'],delete:['Deleted coach','حذف مدرب'],
  'goal added':['Goal added','إضافة هدف'],'goal edited':['Goal updated','تعديل هدف'],'goal removed':['Goal removed','حذف هدف'],
  'session added':['Training week recorded','تسجيل أسبوع تدريب'],'session edited':['Training week updated','تعديل أسبوع تدريب'],'session removed':['Training week removed','حذف أسبوع تدريب'],
+ 'inbody recorded':['InBody measurement added','تسجيل قياسات InBody'],
  'nutrition saved':['Nutrition updated','تحديث التغذية'],'nutrition upload':['Nutrition file uploaded','رفع ملف تغذية'],'nutrition removed':['Nutrition file removed','حذف ملف تغذية'],
  'injury added':['Injury added','إضافة إصابة'],'injury edited':['Injury updated','تعديل إصابة'],
  'can_injuries=true':['Allowed injury updates','السماح بتعديل الإصابات'],'can_injuries=false':['Blocked injury updates','إيقاف تعديل الإصابات'],

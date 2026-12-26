@@ -135,7 +135,7 @@ api.post('/viewer/close',async({body},res)=>{
 function visibility(value,u,a){
  check(Array.isArray(value)&&value.length>0&&value.length<=Object.keys(sections).length&&value.every(k=>typeof k==='string'&&Object.hasOwn(sections,k)))
  check(!value.includes('notes')||value.includes('weekly'))
- check(!(value.includes('injuries')||value.includes('plan'))||u.admin||a.medical,403)
+ check(!(value.includes('injuries')||value.includes('inbody')||value.includes('plan'))||u.admin||a.medical,403)
  return [...new Set(value)]
 }
 function visibleTraining(items,options){
@@ -192,12 +192,13 @@ api.post('/viewer/read',async({body},res)=>{
  return res.type('jpeg').send(Buffer.from(bytes))
  }
  const logs=await all('SELECT t.id AS test,t.name,t.unit,t.up,r.value AS v,r.time FROM results r JOIN tests t ON r.test=t.id WHERE r.athlete=? ORDER BY r.time DESC,r.received DESC',a.athlete)
+ const inbody=a.visibility?.includes('inbody')?await nutrition.readings(a.athlete):undefined
  const plan=a.visibility?.includes('plan')?await nutrition.plan(a.athlete):undefined
  const training=a.training?await trainingSummary(a.athlete,logs):[]
  check(await validate(),410)
  if(a.visibility){
  const v=a.visibility
- return res.json({plan,visibility:v,blocks:profileBlocks(a,v),...(v.includes('identity')?{name:a.name,code:playerCode(a)}:{}),photo:v.includes('photo')&&!!a.photo,logs:v.includes('results')?logs:[],training:visibleTraining(training,v),remaining:a.expires-Date.now()})
+ return res.json({inbody,plan,visibility:v,blocks:profileBlocks(a,v),...(v.includes('identity')?{name:a.name,code:playerCode(a)}:{}),photo:v.includes('photo')&&!!a.photo,logs:v.includes('results')?logs:[],training:visibleTraining(training,v),remaining:a.expires-Date.now()})
  }
  res.json({training,code:playerCode(a),name:a.name,club:a.club,position:a.bio.position,number:a.bio.number,photo:!!a.photo,logs,remaining:a.expires-Date.now()})
 })
@@ -360,13 +361,15 @@ api.post('/reports/:id',reportLimit,async(req,res)=>{
  photo='data:image/jpeg;base64,'+Buffer.from(await file.Body.transformToByteArray()).toString('base64')
  }
  const training=visibleTraining(await trainingSummary(id,rows,from,to),view)
+ const inbody=view.includes('inbody')?await nutrition.readings(id,from,to):undefined
  const plan=view.includes('plan')?await nutrition.plan(id):null
  const attachments=[]
  if(plan)for(const f of plan.files)attachments.push(await nutrition.file(id,f.id,true))
- const pdf=await pdfReport({plan,attachments,training,blocks:profileBlocks(a,view),visibility:view,athlete:view.includes('identity')?{name:a.name,code:playerCode(a)}:{name:lang==='ar'?'لاعب':'Player'},coach:coach?.name??(lang==='ar'?'بدون مدرب':'Unassigned'),photo,lang,from,to,groups:view.includes('results')?groupResults(rows,from,to):[]})
+ const pdf=await pdfReport({inbody,plan,attachments,training,blocks:profileBlocks(a,view),visibility:view,athlete:view.includes('identity')?{name:a.name,code:playerCode(a)}:{name:lang==='ar'?'لاعب':'Player'},coach:coach?.name??(lang==='ar'?'بدون مدرب':'Unassigned'),photo,lang,from,to,groups:view.includes('results')?groupResults(rows,from,to):[]})
  const now=Date.now()
  check(await one('SELECT uid FROM sessions JOIN users ON users.id=uid WHERE sid=? AND uid=? AND enabled=1 AND expires>? AND seen>?',sid(req),u.id,now,now-1800000),401)
  const fresh=await access(u,id)
+ if(inbody)check((u.admin||fresh.medical)&&JSON.stringify(inbody)===JSON.stringify(await nutrition.readings(id,from,to)),409)
  if(plan)check((u.admin||fresh.medical)&&JSON.stringify(plan)===JSON.stringify(await nutrition.plan(id)),409)
  check(a.version===fresh.version&&a.revision===fresh.revision&&a.photo===fresh.photo,409)
  await audit(u.id,'report '+from+' '+to+' '+lang,id,a.name)
@@ -432,7 +435,7 @@ api.get('/athletes/:id/history',async({user:u,params:{id},query},res)=>{
  FROM audit l LEFT JOIN users actor ON actor.id=l.actor
  LEFT JOIN results r ON l.event='result' AND r.id=l.target AND r.athlete=?
  LEFT JOIN tests t ON t.id=r.test
- WHERE l.seq < ? AND (r.id IS NOT NULL OR (l.target=? AND ((?=1 AND l.event IN ('injury added','injury edited','nutrition saved','nutrition upload','nutrition removed')) OR l.event IN ('photo','athlete edit','athlete delete','athlete restore','share issued','share opened','share revoked') OR l.event LIKE 'assignment %' OR l.event LIKE 'created athlete %' OR l.event LIKE 'goal %' OR l.event LIKE 'session %' OR l.event LIKE 'report %')))
+ WHERE l.seq < ? AND (r.id IS NOT NULL OR (l.target=? AND ((?=1 AND l.event IN ('injury added','injury edited','inbody recorded','nutrition saved','nutrition upload','nutrition removed')) OR l.event IN ('photo','athlete edit','athlete delete','athlete restore','share issued','share opened','share revoked') OR l.event LIKE 'assignment %' OR l.event LIKE 'created athlete %' OR l.event LIKE 'goal %' OR l.event LIKE 'session %' OR l.event LIKE 'report %')))
  ORDER BY l.seq DESC LIMIT 41`,id,before,id,+(!!u.admin||!!a.medical))
  const more=rows.length>40
  if(more)rows.pop()

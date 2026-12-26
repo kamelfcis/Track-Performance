@@ -60,6 +60,16 @@ CREATE TABLE IF NOT EXISTS nutrition_files (
  id TEXT PRIMARY KEY, athlete TEXT NOT NULL REFERENCES athletes, filename TEXT NOT NULL, mime TEXT NOT NULL, bytes INTEGER NOT NULL,
  purpose TEXT NOT NULL, created BIGINT NOT NULL, actor TEXT NOT NULL REFERENCES users);
 CREATE INDEX IF NOT EXISTS nutrition_files_owner ON nutrition_files(athlete,created DESC);
+CREATE TABLE IF NOT EXISTS body_readings(
+ seq BIGSERIAL PRIMARY KEY,athlete TEXT NOT NULL REFERENCES athletes,day TEXT NOT NULL,
+ measurements JSONB NOT NULL,legacy BOOLEAN NOT NULL DEFAULT FALSE,actor TEXT NOT NULL REFERENCES users,created BIGINT NOT NULL);
+CREATE INDEX IF NOT EXISTS body_timeline ON body_readings(athlete,day,seq);
+CREATE UNIQUE INDEX IF NOT EXISTS body_import ON body_readings(athlete) WHERE legacy;
+INSERT INTO body_readings(athlete,day,measurements,legacy,actor,created)
+ SELECT athlete,to_char(to_timestamp(updated/1000.0) AT TIME ZONE 'Africa/Cairo','YYYY-MM-DD'),
+ jsonb_build_object('weight',details->>'weight','height',details->>'height','bmi',details->>'bmi','smm',details->>'smm','pbf',details->>'pbf','bfm',details->>'bfm','ffm',details->>'ffm'),TRUE,actor,updated
+ FROM nutrition n WHERE NOT EXISTS(SELECT 1 FROM body_readings r WHERE r.athlete=n.athlete)
+ AND concat(details->>'weight',details->>'height',details->>'smm',details->>'pbf',details->>'bfm',details->>'ffm')<>'' ON CONFLICT DO NOTHING;
 COMMIT;`)
 async function query(sql,args){
  let i=0

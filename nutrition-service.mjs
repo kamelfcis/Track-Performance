@@ -1,3 +1,4 @@
+import {bodyDay} from './body-trend.mjs'
 import express from 'express'
 import {randomUUID} from 'node:crypto'
 import {PutObjectCommand,GetObjectCommand,DeleteObjectCommand} from '@aws-sdk/client-s3'
@@ -17,6 +18,7 @@ export function nutritionService({api,check,access,str,audit,r2,bucket}){
  check(a.version===Number(version),409)
  return a
  }
+ const readings=(id,from='1900-01-01',to='9999-12-31')=>all('SELECT day,measurements AS "values",legacy FROM body_readings WHERE athlete=? AND day BETWEEN ? AND ? ORDER BY day,seq',id,from,to)
  const list=id=>all('SELECT id,filename,mime,bytes,purpose FROM nutrition_files WHERE athlete=? ORDER BY created DESC',id)
  async function plan(id){
  const data=await one("SELECT details->>'plan' AS text FROM nutrition WHERE athlete=?",id)
@@ -34,9 +36,9 @@ export function nutritionService({api,check,access,str,audit,r2,bucket}){
  api.get(base,async({user:u,params:{id}},res)=>{
  const a=await permit(u,id)
  const info=await one('SELECT details,revision,updated FROM nutrition WHERE athlete=?',id)
- const files=await list(id)
+ const files=await list(id),history=await readings(id)
  check((await permit(u,id)).version===a.version,409)
- res.json({details:info?.details||{},revision:info?.revision||0,updated:Number(info?.updated)||null,files})
+ res.json({history,details:info?.details||{},revision:info?.revision||0,updated:Number(info?.updated)||null,files})
  })
  api.post(base,async({user:u,params:{id},body:b},res)=>res.json(await transaction(async()=>{
  const a=await authorize(u,id,b.version)
@@ -52,10 +54,23 @@ export function nutritionService({api,check,access,str,audit,r2,bucket}){
  d.bmi=calculateBMI(d)
  for(const [k] of nutritionText)d[k]=str(b.details?.[k]??'',k==='plan'?12000:2000,0)
  const updated=Date.now(),revision=b.revision+1
+ const values=Object.fromEntries(metrics.map(([k])=>[k,d[k]]))
+ const changed=metrics.some(([k])=>k!=='bmi'&&d[k]!== (prev?.details[k]||''))
+ if(b.measureDay||((b.measureDay===undefined||prev)&&changed&&Object.values(values).some(Boolean))){
+ const day=b.measureDay||bodyDay()
+ check(typeof day==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(day)&&day>='1900-01-01'&&day<=bodyDay()&&Number.isFinite(Date.parse(day))&&new Date(day).toISOString().startsWith(day))
+ check(Object.values(values).some(Boolean))
+ await run('INSERT INTO body_readings(athlete,day,measurements,actor,created) VALUES(?,?,?,?,?)',id,day,JSON.stringify(values),u.id,updated)
+ await audit(u.id,'inbody recorded',id,a.name)
+ await run("DELETE FROM profile_links WHERE athlete=? AND visibility @> '[\"inbody\"]'::jsonb",id)
+ }
+ const history=await readings(id)
+ if(!history.length&&b.measureDay===null)for(const [k] of metrics)d[k]=''
+ if(history.length)Object.assign(d,history.at(-1).values)
  await run('INSERT INTO nutrition(athlete,details,revision,updated,actor) VALUES(?,?,?,?,?) ON CONFLICT(athlete) DO UPDATE SET details=excluded.details,revision=excluded.revision,updated=excluded.updated,actor=excluded.actor',id,JSON.stringify(d),revision,updated,u.id)
  if((prev?.details.plan||'')!==d.plan)await revoke(id)
  await audit(u.id,'nutrition saved',id,a.name)
- return {revision,updated,details:d}
+ return {revision,updated,details:d,history}
  })))
  api.get(base+'/files/:file',async({user:u,params:{id,file:fid}},res)=>{
  const a=await permit(u,id)
@@ -100,5 +115,5 @@ export function nutritionService({api,check,access,str,audit,r2,bucket}){
  await r2.send(new DeleteObjectCommand({Bucket:bucket,Key})).catch(()=>audit(u.id,'cleanup',Key))
  res.json({ok:true})
  })
- return {plan,file,send}
+ return {plan,file,send,readings}
 }

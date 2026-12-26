@@ -1,3 +1,4 @@
+import {series,coordinates,change} from './body-trend.mjs'
 import {displayBlock,sections,defaults} from './visibility.mjs'
 import {countryName,positionName} from './player-data.mjs'
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
@@ -21,7 +22,7 @@ function groupResults(rows,from,to){
  return {...g,first,last,best,delta:g.rows.length<2?null:(last-first)*100/first*(g.up?1:-1)}
  })
 }
-function renderReport({athlete:a,coach,from,to,lang,groups,plan,training=[],blocks=[],visibility=defaults,photo,logo,style}){
+function renderReport({athlete:a,coach,from,to,lang,groups,inbody,plan,training=[],blocks=[],visibility=defaults,photo,logo,style}){
  const ar=lang==='ar',t=(en,arabic)=>ar?arabic:en
  const date=v=>new Date(v+'T12:00Z').toLocaleDateString(ar?'ar-EG-u-nu-latn':'en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'})
  const time=v=>new Date(v).toLocaleTimeString('en-GB',{timeZone:'Africa/Cairo',hour:'2-digit',minute:'2-digit'})
@@ -91,6 +92,20 @@ function renderReport({athlete:a,coach,from,to,lang,groups,plan,training=[],bloc
  flush()
  }
 
+ if(inbody){
+ const trends=series(inbody)
+ if(!trends.length)pages.push('<h3>InBody</h3><p>'+t('No readings in this period.','لا توجد قياسات في هذه الفترة.')+'</p>')
+ for(const {en,ar,unit,points} of trends){
+ const xy=coordinates(points,660,165)
+ const graph=points.length<2?'':'<svg viewBox="0 0 660 165" style="width:100%;background:#f0f7fc"><polyline fill="none" stroke="#0074b7" stroke-width="3" points="'+xy.join(' ')+'"/>'+xy.map(([x,y])=>'<circle cx="'+x+'" cy="'+y+'" r="4" fill="#0ba98a"/>').join('')+'</svg>'
+ const title='<h3>InBody · '+t(en,ar)+' ('+unit+')</h3>'
+ const summary=points.length<2?'':'<p dir="ltr">'+points[0].day+' → '+points.at(-1).day+' · '+change(points[0].value,points.at(-1).value)+'</p>'
+ for(let i=0;i<points.length;i+=10){
+ const slice=points.slice(i,i+10)
+ pages.push(title+(i?'':summary+graph)+table([t('Date','التاريخ'),unit,t('vs previous','مقابل السابق')],slice.map((p,j)=>[date(p.day)+(p.legacy?' *':''),p.value,i+j?'<bdi>'+change(points[i+j-1].value,p.value)+'</bdi>':'—']))+(slice.some(r=>r.legacy)?'<small>'+t('* Last nutrition save, estimated date.','* تاريخ تقريبي حسب آخر حفظ للتغذية.')+'</small>':''))
+ }
+ }
+ }
  if(plan){
  const chunks=plan.text.match(/[\s\S]{1,1050}/gu)||[]
  for(const chunk of chunks)pages.push('<h3>'+t('Nutrition Plan','النظام الغذائي')+'</h3><div style="white-space:pre-wrap;line-height:1.7" dir="auto">'+esc(chunk)+'</div>')

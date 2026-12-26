@@ -14,7 +14,7 @@ export default function Reports({people,t,ar,data,offline,initial,pending}){
  const back=n=>new Date(Date.parse(today)-(n-1)*86400000).toISOString().slice(0,10)
  const [start,S]=useState(back(30)),[end,F]=useState(today)
  const a=people.find(p=>p.id===id)
- const from=range===-1?start:range?back(range):a?.logs.length?date(a.logs.at(-1).time):today
+ const from=range===-1?start:range?back(range):visibility.includes('inbody')?'1900-01-01':a?.logs.length?date(a.logs.at(-1).time):today
  const to=range===-1?end:today
  const valid=from&&to&&from<=to&&to<=today
  const logs=a?.logs.filter(l=>date(l.time)>=from&&date(l.time)<=to)||[]

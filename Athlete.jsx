@@ -171,6 +171,7 @@ export function Archive({items,data,t,task,busy,close}){
 function PlayerHistory({id,t,date}){
  const [rows,setRows]=useState([]),[more,setMore]=useState(false),[phase,setPhase]=useState('loading')
  const events={
+ 'inbody recorded':['InBody measurement added','تسجيل قياسات InBody'],
  'nutrition saved':['Nutrition updated','تحديث التغذية'],'nutrition upload':['Nutrition file uploaded','رفع ملف تغذية'],'nutrition removed':['Nutrition file removed','حذف ملف تغذية'],
  'injury added':['Injury added','إضافة إصابة'],'injury edited':['Injury updated','تعديل إصابة'],
 

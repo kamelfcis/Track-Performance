@@ -1,3 +1,4 @@
+import {sections,profileBlocks,defaults} from './visibility.mjs'
 import {normalizePhone,nations} from './player-data.mjs'
 import express from 'express'
 import helmet from 'helmet'
@@ -130,6 +131,26 @@ api.post('/viewer/close',async({body},res)=>{
  await run('DELETE FROM profile_links WHERE viewer=?',viewKey(body.viewer))
  res.json({ok:true})
 })
+function visibility(value,u,a){
+ check(Array.isArray(value)&&value.length>0&&value.length<=Object.keys(sections).length&&value.every(k=>typeof k==='string'&&Object.hasOwn(sections,k)))
+ check(!value.includes('notes')||value.includes('weekly'))
+ check(!value.includes('injuries')||u.admin||a.medical,403)
+ return [...new Set(value)]
+}
+function visibleTraining(items,options){
+ const list=[]
+ for(const r of items){
+ if(r.kind==='session'&&options.includes('weekly')){
+ list.push(options.includes('notes')?r:{kind:r.kind,day:r.day,end:r.end,completed:r.completed,missed:r.missed})
+ }else if(r.kind==='goal'&&options.includes('goals')){
+ if(r.target!=null&&!options.includes('results')){
+ const {best,done,...target}=r
+ list.push(target)
+ }else list.push(r)
+ }
+ }
+ return list
+}
 async function trainingSummary(id,logs,from='1900-01-01',to='2100-01-01'){
  const start=new Date(from)
  start.setUTCDate(start.getUTCDate()-6)
@@ -152,12 +173,12 @@ async function trainingSummary(id,logs,from='1900-01-01',to='2100-01-01'){
  })
 }
 api.post('/viewer/read',async({body},res)=>{
- const validate=()=>one('SELECT p.athlete,p.expires,p.training,a.rowid,a.name,a.club,a.bio,a.photo'+validView+' AND p.viewer=?',Date.now(),viewKey(body.viewer))
+ const validate=()=>one('SELECT p.athlete,p.expires,p.training,p.visibility,a.health,a.rowid,a.name,a.club,a.bio,a.photo'+validView+' AND p.viewer=?',Date.now(),viewKey(body.viewer))
  const a=await validate()
  check(a,410)
  if(body.check)return res.json({remaining:a.expires-Date.now()})
  if(body.photo){
- check(a.photo&&r2,404)
+ check(a.photo&&r2&&(!a.visibility||a.visibility.includes('photo')),404)
  const file=await r2.send(new GetObjectCommand({Bucket:bucket,Key:a.photo}))
  const bytes=await file.Body.transformToByteArray()
  check((await validate())?.photo===a.photo,410)
@@ -166,6 +187,10 @@ api.post('/viewer/read',async({body},res)=>{
  const logs=await all('SELECT t.id AS test,t.name,t.unit,t.up,r.value AS v,r.time FROM results r JOIN tests t ON r.test=t.id WHERE r.athlete=? ORDER BY r.time DESC,r.received DESC',a.athlete)
  const training=a.training?await trainingSummary(a.athlete,logs):[]
  check(await validate(),410)
+ if(a.visibility){
+ const v=a.visibility
+ return res.json({visibility:v,blocks:profileBlocks(a,v),...(v.includes('identity')?{name:a.name,code:playerCode(a)}:{}),photo:v.includes('photo')&&!!a.photo,logs:v.includes('results')?logs:[],training:visibleTraining(training,v),remaining:a.expires-Date.now()})
+ }
  res.json({training,code:playerCode(a),name:a.name,club:a.club,position:a.bio.position,number:a.bio.number,photo:!!a.photo,logs,remaining:a.expires-Date.now()})
 })
 api.use(async(req,res,next)=>{
@@ -212,9 +237,10 @@ api.post('/share/:id',async({params,user,body},res)=>res.json(await transaction(
  }
  check(body.action==='issue'&&[5,15,30,60].includes(body.minutes))
  check(a.version===body.version&&a.revision===body.revision,409)
+ const view=body.visibility===undefined?null:visibility(body.visibility,user,a)
  const key=token(),expires=Date.now()+86400000
  await run('DELETE FROM profile_links WHERE athlete=?',id)
- await run('INSERT INTO profile_links(athlete,issuer,version,revision,secret,minutes,expires,training) VALUES(?,?,?,?,?,?,?,TRUE)',id,user.id,a.version,a.revision,hash(key),body.minutes,expires)
+ await run('INSERT INTO profile_links(athlete,issuer,version,revision,secret,minutes,expires,training,visibility) VALUES(?,?,?,?,?,?,?,TRUE,?)',id,user.id,a.version,a.revision,hash(key),body.minutes,expires,view?JSON.stringify(view):null)
  await audit(user.id,'share issued',id,a.name)
  return {link:viewOrigin+'/#view='+key,active:{expires,minutes:body.minutes,opened:false}}
 })))
@@ -316,15 +342,16 @@ api.post('/reports/:id',reportLimit,async(req,res)=>{
  const {user:u,params:{id},body:{from,to,lang}}=req
  check(validRange(from,to)&&['ar','en'].includes(lang))
  const a=await access(u,id)
+ const view=visibility(req.body.visibility??defaults,u,a)
  const coach=await one('SELECT name FROM users WHERE id=?',a.coach)
  const rows=await all('SELECT r.time,r.test,r.value AS v,t.name,t.unit,t.up,t.archived,u.name AS recorder FROM results r JOIN tests t ON r.test=t.id JOIN users u ON r.uid=u.id WHERE athlete=? AND r.time>=? AND r.time<? ORDER BY r.time,r.received',id,Date.parse(from)-86400000,Date.parse(to)+86400000)
  let photo
- if(a.photo&&r2){
+ if(view.includes('photo')&&a.photo&&r2){
  const file=await r2.send(new GetObjectCommand({Bucket:bucket,Key:a.photo}))
  photo='data:image/jpeg;base64,'+Buffer.from(await file.Body.transformToByteArray()).toString('base64')
  }
- const training=await trainingSummary(id,rows,from,to)
- const pdf=await pdfReport({training,athlete:{...a,code:playerCode(a)},coach:coach?.name??(lang==='ar'?'بدون مدرب':'Unassigned'),photo,lang,from,to,groups:groupResults(rows,from,to)})
+ const training=visibleTraining(await trainingSummary(id,rows,from,to),view)
+ const pdf=await pdfReport({training,blocks:profileBlocks(a,view),visibility:view,athlete:view.includes('identity')?{name:a.name,code:playerCode(a)}:{name:lang==='ar'?'لاعب':'Player'},coach:coach?.name??(lang==='ar'?'بدون مدرب':'Unassigned'),photo,lang,from,to,groups:view.includes('results')?groupResults(rows,from,to):[]})
  const now=Date.now()
  check(await one('SELECT uid FROM sessions JOIN users ON users.id=uid WHERE sid=? AND uid=? AND enabled=1 AND expires>? AND seen>?',sid(req),u.id,now,now-1800000),401)
  const fresh=await access(u,id)

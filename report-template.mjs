@@ -1,3 +1,4 @@
+import {displayBlock,sections,defaults} from './visibility.mjs'
 import {countryName,positionName} from './player-data.mjs'
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const calendar=new Intl.DateTimeFormat('sv-SE',{timeZone:'Africa/Cairo',year:'numeric',month:'2-digit',day:'2-digit'})
@@ -20,7 +21,7 @@ function groupResults(rows,from,to){
  return {...g,first,last,best,delta:g.rows.length<2?null:(last-first)*100/first*(g.up?1:-1)}
  })
 }
-function renderReport({athlete:a,coach,from,to,lang,groups,training=[],photo,logo,style}){
+function renderReport({athlete:a,coach,from,to,lang,groups,training=[],blocks=[],visibility=defaults,photo,logo,style}){
  const ar=lang==='ar',t=(en,arabic)=>ar?arabic:en
  const date=v=>new Date(v+'T12:00Z').toLocaleDateString(ar?'ar-EG-u-nu-latn':'en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'})
  const time=v=>new Date(v).toLocaleTimeString('en-GB',{timeZone:'Africa/Cairo',hour:'2-digit',minute:'2-digit'})
@@ -36,14 +37,24 @@ function renderReport({athlete:a,coach,from,to,lang,groups,training=[],photo,log
  const profile=`<div class="heading"><h1>${title}</h1>${period}</div>
  <div class="hero">${photo?`<img src="${photo}">`:`<div class="initials">${esc(a.name.split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase())}</div>`}
  <div><h2 dir="auto">${esc(a.name)}</h2><span>${[a.code,bio.number&&'#'+bio.number,bio.position,a.club].filter(Boolean).map(esc).join(' &nbsp; · &nbsp; ')}</span></div></div>
- <div class="facts">${field(t('Coach','المدرب'),coach)}${field(t('Date of birth','تاريخ الميلاد'),bio.dob&&date(bio.dob))}${field(t('Nationality','الجنسية'),bio.nationality)}${field(t('Height','الطول'),bio.height&&bio.height+' cm')}${field(t('Weight','الوزن'),bio.weight&&bio.weight+' kg')}${field(t('Preferred foot','القدم المفضلة'),bio.foot)}</div>
- <div class="stats">${stat(t('Tests recorded','الاختبارات'),groups.length)}${stat(t('Results','النتائج'),total)}${stat(t('Tests improved','اختبارات تحسّنت'),groups.filter(g=>g.delta>0).length)}</div>`
+ ${visibility.includes('results')?`
+ <div class="stats">${stat(t('Tests recorded','الاختبارات'),groups.length)}${stat(t('Results','النتائج'),total)}${stat(t('Tests improved','اختبارات تحسّنت'),groups.filter(g=>g.delta>0).length)}</div>` : ''}`
  const table=(cols,lines)=>`<table><thead><tr>${cols.map(c=>`<th>${c}</th>`).join('')}</tr></thead><tbody>${lines.map(row=>`<tr>${row.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table>`
  const note=t('Change compares the first and last results in this period. Positive values indicate improvement. One result has no percentage.','التطور يقارن أول وآخر نتيجة خلال الفترة. النسبة الموجبة تعني تحسن الأداء. لا تُحسب نسبة لنتيجة واحدة.')
- for(let i=0;i<groups.length||i===0;i+=6){
+ if(!visibility.includes('results'))pages.push(profile)
+ else for(let i=0;i<groups.length||i===0;i+=6){
  const rows=groups.slice(i,i+6)
  pages.push((i?'':profile)+`<h3>${t('Test summary','ملخص الاختبارات')}</h3>`+(rows.length?table([t('Test','الاختبار'),t('First','الأولى'),t('Latest','الأخيرة'),t('Best','الأفضل'),t('Change','التطور')],rows.map(g=>[label(g),val(g.first,g),val(g.last,g),val(g.best,g),delta(g)]))+`<p>${note}</p>`:`<p>${t('No results were recorded in this period.','لم تُسجّل نتائج خلال الفترة المحددة.')}</p>`))
  }
+ let details='',size=0
+ for(const block of blocks){
+ const lines=displayBlock(block,t)
+ const n=70+lines.reduce((sum,[k,v])=>sum+34+Math.floor(String(v).length/42)*22,0)
+ if(details&&size+n>780){pages.push(details);details='';size=0}
+ details+='<h3>'+t(...sections[block.key])+'</h3>'+lines.map(([k,v])=>'<div style="display:flex;justify-content:space-between;gap:20px;padding:5px;border-bottom:1px solid #cadce8"><span>'+k+'</span><bdi style="max-width:65%">'+esc(v)+'</bdi></div>').join('')
+ size+=n
+ }
+ if(details)pages.push(details)
  function plot(g){
  const rows=g.rows,start=rows[0].time,span=rows.at(-1).time-start
  const low=rows.reduce((n,r)=>Math.min(n,r.v),Infinity),high=rows.reduce((n,r)=>Math.max(n,r.v),0)
@@ -69,8 +80,8 @@ function renderReport({athlete:a,coach,from,to,lang,groups,training=[],photo,log
  }
  for(const r of items){
  const when=goal?new Date(r.day+'T12:00Z').toLocaleDateString(ar?'ar-EG':'en-GB',{month:'long',year:'numeric'}):date(r.day)+' – '+date(r.end)
- const summary=goal?(r.done?t('Achieved','تم تحقيق الهدف'):t('In progress','قيد التنفيذ')):t('Completed','مكتملة')+' '+r.completed+' · '+t('Missed','فائتة')+' '+r.missed
- const lines=goal?[r.text||r.name,r.target!=null?t('Target','الهدف')+' '+(r.up?'≥':'≤')+' '+r.target+' '+r.unit+' · '+t('Best','الأفضل')+' '+(r.best??'—')+' '+r.unit:'']:[r.reason&&t('Reasons','أسباب الغياب')+' · '+r.reason,r.notes&&t('Weekly notes','ملاحظات الأسبوع')+' · '+r.notes]
+ const summary=goal?(r.done===undefined?'':r.done?t('Achieved','تم تحقيق الهدف'):t('In progress','قيد التنفيذ')):t('Completed','مكتملة')+' '+r.completed+' · '+t('Missed','فائتة')+' '+r.missed
+ const lines=goal?[r.text||r.name,r.target!=null?t('Target','الهدف')+' '+(r.up?'≥':'≤')+' '+r.target+' '+r.unit+(r.best===undefined?'':' · '+t('Best','الأفضل')+' '+(r.best??'—')+' '+r.unit):'']:[r.reason&&t('Reasons','أسباب الغياب')+' · '+r.reason,r.notes&&t('Weekly notes','ملاحظات الأسبوع')+' · '+r.notes]
  const text=lines.filter(Boolean).map(x=>esc(x.replace(/\s+/g,' '))).join('<br>')
  const height=84+Math.ceil(text.length/62)*23
  if(used+height>785)flush()

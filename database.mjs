@@ -53,6 +53,7 @@ CREATE TABLE IF NOT EXISTS profile_links(
  minutes INT NOT NULL, expires BIGINT NOT NULL
 );
 ALTER TABLE profile_links ADD COLUMN IF NOT EXISTS training BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE profile_links ADD COLUMN IF NOT EXISTS visibility JSONB;
 COMMIT;`)
 async function query(sql,args){
  let i=0

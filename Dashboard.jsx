@@ -49,7 +49,7 @@ export default function Dashboard({data,people,t,ar,admin,avatar,show,go,chart,d
  const athlete=roster.some(a=>a.id===person)?person:''
  const coverage=roster.length?Math.round(100*tested/roster.length):0
  const stats=[
- [Users,t('Players','اللاعبون'),roster.length,t('Current roster','القائمة الحالية'),1],
+ [Users,t('Players','اللاعبون'),roster.length,t('Active players','اللاعبون النشطون'),1],
  admin&&!coach?[UserRoundCheck,t('Active coaches','المدربون النشطون'),active,t('Total','الإجمالي')+' · '+staff.length,2]:[ClipboardList,t('Tests used','اختبارات مسجّلة'),tests.filter(x=>x.records.length).length,t('Available','المتاح')+' · '+tests.length,3],
  [Activity,t('Results','النتائج'),results.length,t('Active tests','الاختبارات المتاحة'),3],
  [Target,t('Test coverage','نسبة المختبرين'),coverage+'%',tested+' / '+roster.length+' '+t('tested','تم اختبارهم'),1]]

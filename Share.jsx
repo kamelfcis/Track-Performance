@@ -28,7 +28,7 @@ export function Share({a,t,uid,log,report}){
  },[open,active,a.id,uid])
  const msg=t('Your private AA Performance profile. Open once within 24 hours. Viewing time: ','ملفك الخاص من AA Performance. افتحه مرة واحدة خلال ٢٤ ساعة. مدة العرض ')+minutes+t(' min.',' دقيقة.')+'\n'+link
  return <><div className="sharetools">
- <button className="primary" onClick={()=>log(a.i)}><Plus/>{t('Log result','سجّل نتيجة')}</button>
+ {log&&<button className="primary" onClick={()=>log(a.i)}><Plus/>{t('Log result','سجّل نتيجة')}</button>}
  <button aria-expanded={open} onClick={()=>{if(!open&&!link)act('status');O(!open)}}>{phone?<MessageCircle className="waicon"/>:<Share2/>}{t('Share','مشاركة')}</button>
  <button onClick={report}>{t('PDF report','تقرير PDF')}</button></div>
  {open&&<section className="sharebox">

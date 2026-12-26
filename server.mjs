@@ -264,7 +264,7 @@ async function saveResult(u,b){
  const old=await one('SELECT * FROM results WHERE id=?',b.id)
  if(old)check(old.uid===u.id&&old.athlete===b.athlete&&old.test===b.test&&old.value===b.v&&old.time===b.time,409)
  else{
- check(!test.archived,409)
+ check(a.active&&!test.archived,409)
  await run('INSERT INTO results VALUES(?,?,?,?,?,?,?,?)',b.id,b.athlete,b.test,u.id,b.v,b.time,b.version,Date.now())
  await audit(u.id,'result',b.id,a.name+' · '+test.name+' · '+b.v+' '+test.unit)
  }

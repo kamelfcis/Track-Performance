@@ -6,6 +6,7 @@ import './tests.css'
 
 export function Catalog({data,date,t,people,admin,offline,avatar,log,edit,batch,message}){
  const [archived,set]=useState(false),[q,Q]=useState('')
+ const hasActive=people.some(a=>a.active)
  const latest=new Map()
  for(const p of people)for(const l of p.logs)latest.set(l.test,Math.max(latest.get(l.test)||0,l.time))
  const list=data.tests.map((test,j)=>({...test,j})).filter(x=>x.archived===archived&&(x.name+' '+x.unit).toLowerCase().includes(q.trim().toLowerCase()))
@@ -23,8 +24,8 @@ export function Catalog({data,date,t,people,admin,offline,avatar,log,edit,batch,
  {!offline&&<div className="coverage"><div><span>{t('Players tested','اللاعبون المختبرون')}</span><b>{count} / {people.length}</b></div><div className="meter"><div style={{width:100*count/(people.length||1)+'%'}}/></div></div>}
  <div className="testDates"><small>{t('Last result','آخر نتيجة')} · {latest.has(x.id)?date(latest.get(x.id)):offline?t('Offline','غير متصل'):'—'}</small><small>{t('Test updated','تحديث الاختبار')} · {x.updated?date(Number(x.updated)):'—'}</small></div>
  <div className="testbtns">
- {!archived&&<><button className="primary" disabled={!people.length} onClick={()=>batch(x)}><Users/>{t('Group entry','تسجيل جماعي')}</button>
- <button className="link" disabled={!people.length} onClick={()=>log(undefined,x.j)}><Plus/>{t('Single result','نتيجة فردية')}</button></>}
+ {!archived&&<><button className="primary" disabled={!hasActive} onClick={()=>batch(x)}><Users/>{t('Group entry','تسجيل جماعي')}</button>
+ <button className="link" disabled={!hasActive} onClick={()=>log(undefined,x.j)}><Plus/>{t('Single result','نتيجة فردية')}</button></>}
  </div>
  {admin&&<div className="testmanage">{archived?<button disabled={offline} onClick={()=>edit(x,'restore')}><RotateCcw/>{t('Restore','استرجاع')}</button>:<>
  <button disabled={offline} onClick={()=>edit(x,'edit')}><Pencil/>{t('Edit','تعديل')}</button>
@@ -32,7 +33,7 @@ export function Catalog({data,date,t,people,admin,offline,avatar,log,edit,batch,
  </div>
  })}</div>
  {!list.length&&<p>{t('No tests found','لا توجد اختبارات')}</p>}
- {!people.length&&!archived&&<p>{t('Add or assign players before recording results.','أضف لاعبين أو أسندهم أولًا لتسجيل النتائج.')}</p>}
+ {!hasActive&&!archived&&<p>{t('Activate or add a player before recording results.','فعّل لاعبًا أو أضف لاعبًا نشطًا لتسجيل النتائج.')}</p>}
  </>
 }
 

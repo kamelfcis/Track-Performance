@@ -55,6 +55,8 @@ async function task(fn){
  try{await fn();await refresh()}catch(e){notifyUser(e.status===409?t('Already exists or changed. Refresh and retry.','البيانات اتغيرت أو موجودة قبل كده.'):t('Could not save. Check connection, permissions and fields.','تعذر الحفظ. راجع الاتصال والصلاحيات والبيانات.'))}finally{B(false)}
 }
 const [target,setTarget]=state(-1)
+const activePlayers=people.filter(a=>a.active)
+useEffect(()=>{if(modal===add)M('')},[JSON.stringify(activePlayers.map(a=>a.id))])
 const canAdd=admin||!!data.user.can_add
 useEffect(()=>{if(modal&&modal!==invite&&modal!==archive&&modal!==group)M('')},[JSON.stringify(data.people.map(a=>[a.id,a.version]))])
 function create(i=-1){
@@ -67,7 +69,7 @@ function save(e){
  const f=Object.fromEntries(new FormData(e.target))
  task(async()=>{
  if(modal===add){
- const a=db.people.find(p=>p.id===f.id)
+ const a=activePlayers.find(p=>p.id===f.id);if(!a)throw Error()
  await result({id:crypto.randomUUID(),athlete:a.id,version:a.version,test:data.tests[f.test].id,v:+f.value,time:Date.now()})
  }else if(modal===invite){
  const out=await api('coaches',f,uid);H(out.link);return
@@ -85,7 +87,7 @@ const [status,filterStatus]=state(0)
 const visible=people.filter(a=>(!status||a.active===(status===1))&&a.name.toLowerCase().includes(q.trim().toLowerCase()))
 function go(i){filterStatus(0);P(i);Q('');M('');window.scrollTo(0,0)}
 function show(i){I(i);M(profile)}
-function log(i,j=data.tests.findIndex(x=>!x.archived)){if(j<0||data.tests[j]?.archived)return notifyUser(t('No active test available','لا يوجد اختبار متاح'));if(!people.length)return notifyUser(t('Assign a player first','أضف لاعبًا أولًا'));I(i??people[0]?.i);T(j);M(add)}
+function log(i,j=data.tests.findIndex(x=>!x.archived)){if(j<0||data.tests[j]?.archived)return notifyUser(t('No active test available','لا يوجد اختبار متاح'));if(!activePlayers.length)return notifyUser(t('No active players','لا يوجد لاعبون نشطون'));I(i??activePlayers[0].i);T(j);M(add)}
 const avatar=(name,i)=><span className={'avatar tone'+i%4}>{name.split(' ').slice(0,2).map(w=>w[0])}</span>
 const button=(title,fn)=> <button className="primary" onClick={fn}><Plus size={18}/>{title}</button>
 function chart(ls,j){
@@ -117,8 +119,8 @@ return <>
 <InstallButton t={t} place="install"/></aside>
 <main><header><img src="/192.png"/><b>{labels[page]}</b><div className="grow"/><span className="sync">{pending?<CloudOff/>:<CloudCheck/>}<span>{pending?t('Saved locally','محفوظ محليًا'):t('Synced','تمت المزامنة')}</span></span><button onClick={()=>A(!ar)}>{ar?'EN':'عربي'}</button><button aria-label="Theme" onClick={()=>chooseTheme(dark?'light':'dark')}>{dark?<Sun/>:<Moon/>}</button><AccountMenu user={data.user} t={t} open={prefs=>{go(5);if(prefs)requestAnimationFrame(()=>document.getElementById('preferences')?.scrollIntoView({block:'start'}))}}><AccountImage user={data.user} avatar={avatar}/><div>{data.user.name}<small>{admin?t('Super admin','مدير النظام'):t('Coach','مدرب')}</small></div></AccountMenu></header>
 <section>
-{page===0?<><article><small>{date(Date.now())}</small><h1>{t('Welcome back, ','أهلًا، ')}{data.user.name.split(' ')[0]}</h1>{!people.length&&canAdd?button(newP,()=>create()):button(add,()=>log())}</article>
-<Dashboard {...{data,people,t,ar,admin,avatar,show,go,chart,date,offline}}/></>:<div className="line"><h1>{labels[page]}</h1>{page>=4?null:page===2?button(invite,()=>{H('');M(invite)}):page===1&&canAdd?button(newP,()=>create()):page===3&&admin?!offline&&button(newT,()=>configure(null,'create')):button(add,()=>log())}</div>}
+{page===0?<><article><small>{date(Date.now())}</small><h1>{t('Welcome back, ','أهلًا، ')}{data.user.name.split(' ')[0]}</h1>{!people.length&&canAdd?button(newP,()=>create()):activePlayers.length?button(add,()=>log()):null}</article>
+<Dashboard {...{data,people:activePlayers,t,ar,admin,avatar,show,go,chart,date,offline}}/></>:<div className="line"><h1>{labels[page]}</h1>{page>=4?null:page===2?button(invite,()=>{H('');M(invite)}):page===1&&canAdd?button(newP,()=>create()):page===3&&admin?!offline&&button(newT,()=>configure(null,'create')):activePlayers.length?button(add,()=>log()):null}</div>}
 {page===0?null:page===5?<Settings {...{data,t,ar,refresh,offline,avatar,logout}}/>:page===4?<Reports {...{people,t,ar,data,pending,offline}}/>:page===1?<div className="box rosterbox"><RosterFilters people={people} value={status} onChange={filterStatus} t={t}/>
 <div className="line"><h2>{page?[t('All players','كل اللاعبين'),t('Active players','اللاعبون النشطون'),t('Inactive players','اللاعبون غير النشطين')][status]:t('Recent results','أحدث النتائج')}</h2>{page?<label className="search"><Search/><input placeholder={t('Search','بحث')} value={q} onChange={e=>Q(e.target.value)}/></label>:<button className="link" onClick={()=>go(1)}>{t('All players','كل اللاعبين')}<ArrowRight/></button>}</div>
 <div className="row headings"><span>{t('Player','اللاعب')}</span><span>{t('Coach','المدرب')}</span><span>{t('Latest test','آخر اختبار')}</span><span>{t('Result','النتيجة')}</span><span>{t('Trend','التطور')}</span><span>{t('Date','التاريخ')}</span></div>
@@ -128,12 +130,12 @@ return <>
 </section></main>
 <Dialog.Root open={!!modal} onOpenChange={dismiss}><Dialog.Portal><Dialog.Overlay className="overlay"/><Dialog.Content aria-describedby={undefined} key={modal} onOpenAutoFocus={e=>{if(modal===add){e.preventDefault();e.target.querySelector('[name=value]')?.focus()}}} className={'dialog '+([profile,change,newP].includes(modal)?'player':'')}><div className="line"><Dialog.Title>{modal}</Dialog.Title><Dialog.Close aria-label="Close"><X/></Dialog.Close></div>
 {modal===labels[4]?<Reports {...{people,t,ar,data,pending,offline}} initial={p.id}/>:testOpen?<TestForm test={selected} action={mode} {...{t,data}} close={()=>{close();refresh()}}/>:
-modal===group?<GroupEntry test={selected} {...{t,people,offline,avatar,result,dirtyGroup}} finish={n=>{dirtyGroup.current=false;close();notice(selected.name+' · '+n+' '+t('saved on device','تم حفظها على الجهاز'));refresh()}}/>:
+modal===group?<GroupEntry test={selected} {...{t,people:activePlayers,offline,avatar,result,dirtyGroup}} finish={n=>{dirtyGroup.current=false;close();notice(selected.name+' · '+n+' '+t('saved on device','تم حفظها على الجهاز'));refresh()}}/>:
 modal===invite&&link?<><p>{t('Private one-time link · 24 hours. Share directly with this coach.','رابط خاص لمرة واحدة صالح ليوم واحد. شاركه مع المدرب فقط.')}</p><input readOnly value={link} onFocus={e=>e.target.select()}/><button className="link" onClick={()=>navigator.clipboard.writeText(link)}>{t('Copy','نسخ')}</button></>:
 modal===archive?<Archive {...profileProps} items={items}/>:
 modal===profile&&p.id?<Athlete report={()=>M(labels[4])} {...profileProps} {...{a:{...p,i:id},offline,avatar,ts,date,result,chart}} edit={()=>M(change)} transfer={()=>M(edit)}/>:
 modal===change||modal===newP?<AthleteForm {...profileProps} a={modal===change?p:null} target={target}/>:<form key={modal} onSubmit={save}>
-{modal===add?<>{!people.length&&t('No assigned players','لا يوجد لاعبون مسندون')}<select required aria-label="Player" name="id" defaultValue={p.id}>{people.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select><select aria-label="Test" name="test" defaultValue={test}>{ts.map(([n,u,,archived],i)=>!archived&&<option key={i} value={i}>{n} ({u})</option>)}</select><input autoFocus inputMode="decimal" required type="number" step="any" min="0.001" name="value" placeholder={t('Result','النتيجة')}/></>:<>
+{modal===add?<>{!people.length&&t('No assigned players','لا يوجد لاعبون مسندون')}<select required aria-label="Player" name="id" defaultValue={p.id}>{activePlayers.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select><select aria-label="Test" name="test" defaultValue={test}>{ts.map(([n,u,,archived],i)=>!archived&&<option key={i} value={i}>{n} ({u})</option>)}</select><input autoFocus inputMode="decimal" required type="number" step="any" min="0.001" name="value" placeholder={t('Result','النتيجة')}/></>:<>
 {modal!==edit&&<input name="name" placeholder={t('Name','الاسم')} required pattern=".*\S.*"/>}
 {modal===invite?<input name="email" type="email" placeholder="Email" required/>:<>
 <h2>{p.name}</h2>{admin&&<><select required name="c" aria-label="Coach" onChange={e=>{if(modal===edit){e.target.form.elements.medical.checked=false;e.target.form.elements.medical.disabled=e.target.value==='-1'}}} defaultValue={modal===edit?p.c:target>=0?target:data.coaches.findIndex(c=>c.enabled)}><option value="-1">{t('Unassigned','بدون مدرب')}</option>{coaches.map((n,i)=><option disabled={!data.coaches[i].enabled} key={i} value={i}>{n}</option>)}</select><label><input type="checkbox" name="medical" disabled={p.c===-1} defaultChecked={!!p.medical}/> {t('Coach can view medical notes','السماح للمدرب بقراءة الملاحظات الطبية')}</label></>}</>}</>}

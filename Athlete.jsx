@@ -1,3 +1,4 @@
+import {ProfileFields,Injuries,extra,displayValue} from './ProfileFields.jsx'
 import Training from './Training.jsx'
 import {PlayerStatus} from './PlayerStatus.jsx'
 import {PlayerPhone,Nationality,Position,PlayerPhoto} from './PlayerForm.jsx'
@@ -10,7 +11,7 @@ import {api,upload} from './auth.jsx'
 import './athlete.css'
 
 const basic=[
- ['name','Full name','الاسم الكامل'],['dob','Date of birth','تاريخ الميلاد','date'],['nationality','Nationality','الجنسية'],['club','Club','النادي'],['position','Position','المركز'],['number','Shirt number','رقم القميص'],['height','Height (cm)','الطول (سم)','number'],['weight','Weight (kg)','الوزن (كجم)','number'],['foot','Preferred foot','القدم المفضلة'],['phone','Phone','الهاتف','tel'],['email','Email','البريد الإلكتروني','email'],['emergency','Emergency contact','جهة اتصال للطوارئ']
+ ['name','Full name','الاسم الكامل'],['dob','Date of birth','تاريخ الميلاد','date'],['nationality','Nationality','الجنسية'],['club','Club / Team','النادي / الفريق'],['position','Primary position','المركز الأساسي'],['number','Shirt number','رقم القميص'],['height','Height (cm)','الطول (سم)','number'],['weight','Weight (kg)','الوزن (كجم)','number'],['foot','Preferred foot','القدم المفضلة'],['phone','WhatsApp','واتساب','tel'],['email','Email','البريد الإلكتروني','email'],['emergency','Emergency contact','جهة اتصال للطوارئ']
 ]
 const medical=[['conditions','Medical conditions','الحالات المرضية'],['allergies','Allergies','الحساسية'],['medications','Medications','الأدوية'],['note','Medical notes','ملاحظات طبية']]
 function age(dob){
@@ -27,6 +28,7 @@ function Portrait({a,avatar}){
 }
 export function AthleteForm({a,admin,t,data,task,busy,close,target}){
  const [photo,setPhoto]=useState(''),[pending,setPending]=useState(false)
+ const [injuries,updateInjuries]=useState(a?.health?.injuries||[])
  const [records,setRecords]=useState(a?.health?.history||[])
  const [owner,assign]=useState(data.coaches[target]?.id??'')
  const values={...a,...a?.bio,...a?.health}
@@ -43,12 +45,13 @@ export function AthleteForm({a,admin,t,data,task,busy,close,target}){
  await notifyUser(t('Enter a valid phone number for the selected country.','أدخل رقم هاتف صحيحًا للدولة المختارة.'))
  return
  }
+ f.categories=JSON.parse(f.categories)
  f.active=f.active==='true'
  f.phone=phone
  delete f.positionList
  if(photo)f.photoData=photo
  task(async()=>{
- const body=admin?{...f,history:records}:f
+ const body=admin?{...f,history:records,injuries}:f
  if(a)await api('athletes/'+a.id,{...body,action:'edit',revision:a.revision,version:a.version},data.user.id)
  else await api('athletes',body,data.user.id)
  close()
@@ -57,14 +60,16 @@ export function AthleteForm({a,admin,t,data,task,busy,close,target}){
  return <form className="athform" onSubmit={submit}>
  {a?.photo&&<div className="uploadBox"><img style={{width:72,height:72,borderRadius:'50%',objectFit:'cover'}} src={'/api/photo/'+a.id+'?v='+a.portrait} alt={t('Player photo','صورة اللاعب')}/><b>{a.name}</b></div>}
  {!a&&data.storage&&<PlayerPhoto {...{photo,setPhoto,t,busy,pending,setPending}}/>}
+ <h2>{t('Personal Information','البيانات الشخصية والتواصل')}</h2>
+ <small>Player ID · {a?.code||t('Generated automatically','يُنشأ تلقائيًا')}</small>
  <label>{t('Full name *','الاسم الكامل *')}<input name="name" pattern=".*\S.*" required maxLength={100} defaultValue={a?.name||''}/></label>
  <label>{t('Player status','حالة اللاعب')}<select name="active" defaultValue={String(a?.active!==false)}><option value="true">{t('Active','نشط')}</option><option value="false">{t('Inactive','غير نشط')}</option></select></label>
  <PlayerPhone t={t} bio={a?.bio}/>
  <h2 className="optionalLabel">{t('Optional details','بيانات اختيارية')}</h2>
- <div className="fields"><Nationality t={t} value={values.nationality}/><Position t={t} value={values.position}/>
- {basic.filter(([k])=>!['name','phone','nationality','position'].includes(k)).map(([k,en,ar,type])=><label key={k}>{t(en,ar)}<input name={k} type={type||'text'} defaultValue={values[k]??''} maxLength={({phone:40,number:8,email:254,emergency:180})[k]||100} {...(type==='date'?{min:'1900-01-01',max:today}:type==='number'?{step:'0.1',min:0.1,max:500}:{})}/></label>)}</div>
+ <ProfileFields {...{a,t,values,basic,today,age}}/>
  {admin&&!a&&<><label>{t('Coach','المدرب')}<select name="coach" value={owner} onChange={e=>assign(e.target.value)}><option value="">{t('Unassigned','بدون مدرب')}</option>{data.coaches.filter(c=>c.enabled).map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>{owner&&<label><input type="checkbox" name="medical"/> {t('Allow coach to view medical history','السماح للمدرب بقراءة التاريخ الطبي')}</label>}</>}
  {admin&&<><h2>{t('Medical history','التاريخ الطبي')}</h2><div className="fields">{medical.map(([k,en,ar])=><label key={k}>{t(en,ar)}<textarea name={k} maxLength={k==='note'?3000:1500} defaultValue={values[k]||''}/></label>)}</div>
+ <Injuries items={injuries} set={updateInjuries} {...{t,today}}/>
  {records.map((record,i)=><div className="eventedit" key={i}>
  <input aria-label="Event date" type="date" min="1900-01-01" max={today} required value={record.date} onChange={e=>setRecords(records.map((v,j)=>j===i?{...v,date:e.target.value}:v))}/>
  <textarea required aria-label="Event details" maxLength={1500} placeholder={t('Injury, treatment or recovery notes','تفاصيل الإصابة أو العلاج أو التعافي')} value={record.description} onChange={e=>setRecords(records.map((v,j)=>j===i?{...v,description:e.target.value}:v))}/>
@@ -120,11 +125,11 @@ export function Athlete({report,a,data,t,avatar,ts,date,chart,result,admin,offli
  })
  }
  const [tab,set]=useState(0),[section,choose]=useState(0)
- const coach=data.coaches[a.c],bio={...a.bio,nationality:countryName(a.bio?.nationality,t('en','ar')),position:positionName(a.bio?.position,t('en','ar'))},health=a.health
+ const coach=data.coaches[a.c],bio={...a.bio,nationality:countryName(a.bio?.nationality,t('en','ar')),secondaryPosition:positionName(a.bio?.secondaryPosition,t('en','ar')),position:positionName(a.bio?.position,t('en','ar'))},health=a.health
  const actions=!!(admin||data.user.can_edit)&&!offline
  const tabs=[t('Performance','الأداء'),t('Details','البيانات'),t('Activity history','سجل النشاط')]
  function photo(e){const file=e.target.files[0];if(file)task(()=>upload(file,a.id,data.user.id));e.target.value=''}
- const info=(fields,values)=><dl className="facts">{fields.map(([k,en,ar])=><div key={k}><dt>{t(en,ar)}</dt><dd>{values[k]||'—'}</dd></div>)}</dl>
+ const info=(fields,values)=><dl className="facts">{fields.map(([k,en,ar])=><div key={k}><dt>{t(en,ar)}</dt><dd>{displayValue(k,values[k],t)||'—'}</dd></div>)}</dl>
  return <>
  <div className="playerbanner"><div className="headshot">{portrait(a,avatar)}
  {actions&&data.storage&&<label title={t('Change photo','تغيير الصورة')}><Camera/><input type="file" disabled={busy} aria-label="Upload portrait" accept="image/jpeg,image/png,image/webp" onChange={photo}/></label>}</div>
@@ -145,9 +150,12 @@ export function Athlete({report,a,data,t,avatar,ts,date,chart,result,admin,offli
  <div className="performanceNav">{[t('Tests','الاختبارات'),t('Monthly Goals','الأهداف الشهرية'),t('Weekly Training Log','سجل التدريب الأسبوعي')].map((label,i)=><button key={i} aria-pressed={section===i} onClick={()=>choose(i)}>{label}</button>)}</div>
  {section===0?<Performance {...{a,t,ts,date,log:a.active?log:null,chart}}/>:<Training key={a.id+'-'+section} {...{a,t,data,date}} weekly={section===2}/>}
  </>}
- {tab===1&&info(basic,{...a,...bio})}
+ {tab===1&&<><h2>{t('Personal Information','البيانات الشخصية والتواصل')}</h2>
+ {info([['code','Player ID','رقم اللاعب'],basic[0],basic[1],['age','Age','العمر'],extra[0],basic[2],...basic.slice(9,11),...extra.slice(1,6),basic[11]],{...a,...bio,age:age(bio.dob)})}
+ <h2>{t('Football Information','البيانات الكروية')}</h2>
+ {info([...basic.slice(3,5),extra[6],...basic.slice(5,9),...extra.slice(7)],{...a,...bio})}</>}
  {tab===2&&<PlayerHistory key={a.id} id={a.id} t={t} date={date}/>}
- {tab===1&&health&&<><h2>{t('Medical history','التاريخ الطبي')}</h2>{info(medical,{...health,note:a.note})}<h2>{t('Medical timeline','السجل الطبي')}</h2>{!health.history?.length&&<p>{t('No events recorded','لا توجد أحداث مسجلة')}</p>}{health.history?.map((h,i)=><div className="eventrow" key={i}><small>{h.date}</small>{h.description}</div>)}</>}
+ {tab===1&&health&&<><h2>{t('Medical history','التاريخ الطبي')}</h2>{info(medical,{...health,note:a.note})}<Injuries items={health.injuries} t={t}/><h2>{t('Medical timeline','السجل الطبي')}</h2>{!health.history?.length&&<p>{t('No events recorded','لا توجد أحداث مسجلة')}</p>}{health.history?.map((h,i)=><div className="eventrow" key={i}><small>{h.date}</small>{h.description}</div>)}</>}
  </>}
  </div>
  </>
@@ -168,7 +176,7 @@ function PlayerHistory({id,t,date}){
  result:['Result recorded','تسجيل نتيجة'],'share issued':['Link created','إنشاء رابط مشاهدة'],
  'share opened':['Link opened','فتح رابط المشاهدة'],'share revoked':['Link revoked','إلغاء رابط المشاهدة']
  }
- const fields=Object.fromEntries([...basic,['active','Player status','حالة اللاعب'],['medical','Medical history','التاريخ الطبي']].map(([k,en,ar])=>[k,t(en,ar)]))
+ const fields=Object.fromEntries([...basic,...extra,['active','Player status','حالة اللاعب'],['medical','Medical history','التاريخ الطبي']].map(([k,en,ar])=>[k,t(en,ar)]))
  async function load(){
  setPhase('loading')
  try{

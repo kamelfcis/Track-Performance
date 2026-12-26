@@ -18,7 +18,7 @@ const cache={}
 function choices(kind,lang){
  const key=kind+lang
  if(cache[key])return cache[key]
- if(kind==='position'){
+ if((kind==='position'||kind==='secondaryPosition')){
  return cache[key]=positions.map(([id,en,ar])=>({id,label:lang==='ar'?ar:en,tag:id,search:fold([id,en,ar].join('|'))}))
  }
  const phone=kind==='phoneCountry'
@@ -29,7 +29,7 @@ function choices(kind,lang){
  })
 }
 function Picker({kind,value,choose,t,title,placeholder}){
- const phone=kind==='phoneCountry',position=kind==='position'
+ const phone=kind==='phoneCountry',position=(kind==='position'||kind==='secondaryPosition')
  const language=t('en','ar')
  const [open,O]=useState(false),[query,Q]=useState(''),[index,I]=useState(0)
  const uid=useId(),input=useRef(null),list=useRef(null),panel=useRef(null)
@@ -135,12 +135,13 @@ export function Nationality({value='',t}){
  return <div className="choiceLabel">{title}
  <Picker kind="nationality" title={title} placeholder={t('Choose nationality','اختر الجنسية')} value={code} choose={set} t={t}/></div>
 }
-export function Position({value='',t}){
+export function Position({value='',t,secondary=false}){
  const preset=positions.find(([code,en,ar])=>[code,en,ar].includes(value))?.[0]
  const [pos,S]=useState(preset||(value?'other':''))
- const title=t('Position','المركز')
+ const kind=secondary?'secondaryPosition':'position'
+ const title=secondary?t('Secondary position','المركز الثانوي'):t('Primary position','المركز الأساسي')
  return <div className="positionField choiceLabel">{title}
- <Picker kind="position" title={title} placeholder={t('Choose position','اختر المركز')} value={pos} choose={S} t={t}/>
- {pos==='other'&&<label>{t('Custom position *','اكتب المركز *')}<input required pattern=".*\S.*" name="position" defaultValue={preset?'':value} maxLength={100}/></label>}</div>
+ <Picker kind={kind} title={title} placeholder={t('Choose position','اختر المركز')} value={pos} choose={S} t={t}/>
+ {pos==='other'&&<label>{t('Custom position *','اكتب المركز *')}<input required pattern=".*\S.*" name={kind} defaultValue={preset?'':value} maxLength={100}/></label>}</div>
 }
 

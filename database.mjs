@@ -51,6 +51,7 @@ CREATE TABLE IF NOT EXISTS profile_links(
  version INTEGER NOT NULL, revision INTEGER NOT NULL, secret TEXT UNIQUE, viewer TEXT UNIQUE,
  minutes INT NOT NULL, expires BIGINT NOT NULL
 );
+ALTER TABLE profile_links ADD COLUMN IF NOT EXISTS training BOOLEAN NOT NULL DEFAULT FALSE;
 COMMIT;`)
 async function query(sql,args){
  let i=0

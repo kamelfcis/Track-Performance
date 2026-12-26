@@ -20,7 +20,7 @@ function groupResults(rows,from,to){
  return {...g,first,last,best,delta:g.rows.length<2?null:(last-first)*100/first*(g.up?1:-1)}
  })
 }
-function renderReport({athlete:a,coach,from,to,lang,groups,photo,logo,style}){
+function renderReport({athlete:a,coach,from,to,lang,groups,training=[],photo,logo,style}){
  const ar=lang==='ar',t=(en,arabic)=>ar?arabic:en
  const date=v=>new Date(v+'T12:00Z').toLocaleDateString(ar?'ar-EG-u-nu-latn':'en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'})
  const time=v=>new Date(v).toLocaleTimeString('en-GB',{timeZone:'Africa/Cairo',hour:'2-digit',minute:'2-digit'})
@@ -57,6 +57,29 @@ function renderReport({athlete:a,coach,from,to,lang,groups,photo,logo,style}){
  for(let i=0;i<groups.length;i+=3)pages.push(`<h3>${t('Performance trends','تطور الأداء')}</h3>`+groups.slice(i,i+3).map(plot).join(''))
  const all=groups.flatMap(g=>g.rows.map(r=>({g,r}))).sort((x,y)=>y.r.time-x.r.time)
  for(let i=0;i<all.length;i+=15)pages.push(`<h3>${t('Result history','سجل النتائج')}</h3><p>${t('Most recent first · Cairo time','الأحدث أولًا · بتوقيت القاهرة')}</p>`+table([t('Test','الاختبار'),t('Date','التاريخ'),t('Time','الوقت'),t('Result','النتيجة'),t('Recorded by','سجّلها')],all.slice(i,i+15).map(({g,r})=>[label(g),date(dayOf(r.time)),time(r.time),val(r.v,g),`<bdi>${esc(r.recorder)}</bdi>`])))
+ for(const kind of ['goal','session']){
+ const goal=kind==='goal'
+ const heading=goal?t('Monthly Goals','الأهداف الشهرية'):t('Weekly Training Log','سجل التدريب الأسبوعي')
+ const hint=goal?t('Best result within the selected part of each month.','أفضل نتيجة خلال الجزء المحدد من كل شهر.'):t('Full weekly totals for weeks overlapping the report period.','إجماليات الأسبوع بالكامل لكل أسبوع يتقاطع مع فترة التقرير.')
+ const items=training.filter(x=>x.kind===kind)
+ let content='',used=0
+ function flush(){
+ if(content)pages.push('<h3>'+heading+'</h3><p>'+hint+'</p>'+content)
+ content='';used=0
+ }
+ for(const r of items){
+ const when=goal?new Date(r.day+'T12:00Z').toLocaleDateString(ar?'ar-EG':'en-GB',{month:'long',year:'numeric'}):date(r.day)+' – '+date(r.end)
+ const summary=goal?(r.done?t('Achieved','تم تحقيق الهدف'):t('In progress','قيد التنفيذ')):t('Completed','مكتملة')+' '+r.completed+' · '+t('Missed','فائتة')+' '+r.missed
+ const lines=goal?[r.text||r.name,r.target!=null?t('Target','الهدف')+' '+(r.up?'≥':'≤')+' '+r.target+' '+r.unit+' · '+t('Best','الأفضل')+' '+(r.best??'—')+' '+r.unit:'']:[r.reason&&t('Reasons','أسباب الغياب')+' · '+r.reason,r.notes&&t('Weekly notes','ملاحظات الأسبوع')+' · '+r.notes]
+ const text=lines.filter(Boolean).map(x=>esc(x.replace(/\s+/g,' '))).join('<br>')
+ const height=84+Math.ceil(text.length/62)*23
+ if(used+height>785)flush()
+ content+='<div style="border:1px solid #cadce8;border-radius:12px;padding:14px;margin-bottom:12px;overflow-wrap:anywhere"><div class="heading"><b>'+when+'</b><b style="color:#087692">'+summary+'</b></div><div dir="auto">'+text+'</div></div>'
+ used+=height
+ }
+ flush()
+ }
+
  return `<!doctype html><html lang="${lang}" dir="${ar?'rtl':'ltr'}"><head><meta charset="utf-8"><title>TrackPlayer · ${title}</title><style>${style}</style></head><body>`+pages.map((body,i)=>`<section>
  <header dir="ltr"><img src="${logo}"><div>AA Performance<small>ABDELRHMAN ABDELKHALEK</small></div><b>TRACK<i>PLAYER</i></b></header>
  <main>${i?`<div class="heading repeat"><bdi>${esc(a.name)}</bdi>${period}</div>`:''}${body}</main>

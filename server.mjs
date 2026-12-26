@@ -6,7 +6,7 @@ import {one,all,run,transaction} from './database.mjs'
 import {randomBytes,randomUUID,createHash,scrypt,timingSafeEqual} from 'node:crypto'
 import {promisify} from 'node:util'
 import {S3Client,PutObjectCommand,GetObjectCommand,DeleteObjectCommand} from '@aws-sdk/client-s3'
-import {groupResults,validRange} from './report-template.mjs'
+import {dayOf,groupResults,validRange} from './report-template.mjs'
 import {pdfReport} from './report-pdf.mjs'
 
 const env=process.env,port=Number(env.PORT||58322),origin=env.APP_ORIGIN||'http://127.0.0.1:'+port
@@ -53,8 +53,8 @@ api.use(async(req,res,next)=>{
  }
  next()
 })
-const json=express.json({limit:'16kb'})
-api.use((req,res,next)=>req.method==='POST'&&req.path==='/athletes'?next():json(req,res,next))
+const json=express.json({limit:'16kb'}),profileJSON=express.json({limit:'2mb'})
+api.use((req,res,next)=>req.method==='POST'&&req.path==='/athletes'?next():req.method==='POST'&&/^\/athletes\/[^/]+$/.test(req.path)?profileJSON(req,res,next):json(req,res,next))
 const limit=rateLimit({windowMs:600000,limit:30,skipSuccessfulRequests:true,legacyHeaders:false})
 const cookie=secure?'__Host-aa':'aa_session',opts={secure,httpOnly:true,sameSite:'strict',path:'/'}
 const sid=req=>hash((req.headers.cookie||'').split('; ').find(s=>s.startsWith(cookie+'='))?.slice(cookie.length+1)||'')
@@ -130,8 +130,29 @@ api.post('/viewer/close',async({body},res)=>{
  await run('DELETE FROM profile_links WHERE viewer=?',viewKey(body.viewer))
  res.json({ok:true})
 })
+async function trainingSummary(id,logs,from='1900-01-01',to='2100-01-01'){
+ const start=new Date(from)
+ start.setUTCDate(start.getUTCDate()-6)
+ const rows=await all("SELECT p.kind,p.day,p.payload,t.name,t.up,t.unit FROM player_training p LEFT JOIN tests t ON t.id=(p.payload->>'test') WHERE p.athlete=? AND NOT p.removed AND p.day<=? AND ((p.kind='session' AND p.day>=?) OR (p.kind='goal' AND p.day>=?)) ORDER BY p.day DESC,p.updated DESC",id,to,start.toISOString().slice(0,10),from.slice(0,7)+'-01')
+ const best=new Map()
+ for(const l of logs){
+ const d=dayOf(l.time)
+ if(d<from||d>to)continue
+ const k=d.slice(0,7)+l.test
+ if(!best.has(k)||(l.up?l.v>best.get(k):l.v<best.get(k)))best.set(k,l.v)
+ }
+ return rows.map(({kind,day,payload:p,name,up,unit})=>{
+ if(kind==='session'){
+ const end=new Date(Date.parse(day)+6*86400000).toISOString().slice(0,10)
+ return {kind,day,end,completed:p.completed,missed:p.missed,reason:p.reason,notes:p.notes}
+ }
+ if(!p.test)return {kind,day,text:p.text,done:p.done}
+ const v=best.get(day.slice(0,7)+p.test)
+ return {kind,day,name,unit,up,target:p.target,best:v??null,done:v!=null&&(up?v>=p.target:v<=p.target)}
+ })
+}
 api.post('/viewer/read',async({body},res)=>{
- const validate=()=>one('SELECT p.athlete,p.expires,a.rowid,a.name,a.club,a.bio,a.photo'+validView+' AND p.viewer=?',Date.now(),viewKey(body.viewer))
+ const validate=()=>one('SELECT p.athlete,p.expires,p.training,a.rowid,a.name,a.club,a.bio,a.photo'+validView+' AND p.viewer=?',Date.now(),viewKey(body.viewer))
  const a=await validate()
  check(a,410)
  if(body.check)return res.json({remaining:a.expires-Date.now()})
@@ -143,8 +164,9 @@ api.post('/viewer/read',async({body},res)=>{
  return res.type('jpeg').send(Buffer.from(bytes))
  }
  const logs=await all('SELECT t.id AS test,t.name,t.unit,t.up,r.value AS v,r.time FROM results r JOIN tests t ON r.test=t.id WHERE r.athlete=? ORDER BY r.time DESC,r.received DESC',a.athlete)
+ const training=a.training?await trainingSummary(a.athlete,logs):[]
  check(await validate(),410)
- res.json({code:playerCode(a),name:a.name,club:a.club,position:a.bio.position,number:a.bio.number,photo:!!a.photo,logs,remaining:a.expires-Date.now()})
+ res.json({training,code:playerCode(a),name:a.name,club:a.club,position:a.bio.position,number:a.bio.number,photo:!!a.photo,logs,remaining:a.expires-Date.now()})
 })
 api.use(async(req,res,next)=>{
  const s=sid(req),now=Date.now()
@@ -192,7 +214,7 @@ api.post('/share/:id',async({params,user,body},res)=>res.json(await transaction(
  check(a.version===body.version&&a.revision===body.revision,409)
  const key=token(),expires=Date.now()+86400000
  await run('DELETE FROM profile_links WHERE athlete=?',id)
- await run('INSERT INTO profile_links(athlete,issuer,version,revision,secret,minutes,expires) VALUES(?,?,?,?,?,?,?)',id,user.id,a.version,a.revision,hash(key),body.minutes,expires)
+ await run('INSERT INTO profile_links(athlete,issuer,version,revision,secret,minutes,expires,training) VALUES(?,?,?,?,?,?,?,TRUE)',id,user.id,a.version,a.revision,hash(key),body.minutes,expires)
  await audit(user.id,'share issued',id,a.name)
  return {link:viewOrigin+'/#view='+key,active:{expires,minutes:body.minutes,opened:false}}
 })))
@@ -301,7 +323,8 @@ api.post('/reports/:id',reportLimit,async(req,res)=>{
  const file=await r2.send(new GetObjectCommand({Bucket:bucket,Key:a.photo}))
  photo='data:image/jpeg;base64,'+Buffer.from(await file.Body.transformToByteArray()).toString('base64')
  }
- const pdf=await pdfReport({athlete:{...a,code:playerCode(a)},coach:coach?.name??(lang==='ar'?'بدون مدرب':'Unassigned'),photo,lang,from,to,groups:groupResults(rows,from,to)})
+ const training=await trainingSummary(id,rows,from,to)
+ const pdf=await pdfReport({training,athlete:{...a,code:playerCode(a)},coach:coach?.name??(lang==='ar'?'بدون مدرب':'Unassigned'),photo,lang,from,to,groups:groupResults(rows,from,to)})
  const now=Date.now()
  check(await one('SELECT uid FROM sessions JOIN users ON users.id=uid WHERE sid=? AND uid=? AND enabled=1 AND expires>? AND seen>?',sid(req),u.id,now,now-1800000),401)
  const fresh=await access(u,id)
@@ -383,16 +406,26 @@ api.get('/photo/:id',async({user:u,params},res)=>{
  await access(u,params.id)
  res.type('jpeg').send(Buffer.from(bytes))
 })
-function fields(b,admin){
+function fields(b,admin,previous){
  const text=(key,max=100)=>str(b[key]??'',max,0)
- const date=s=>{
+ const date=(s,future=false)=>{
  if(!s)return ''
  const d=new Date(s+'T00:00:00Z')
- check(/^\d{4}-\d{2}-\d{2}$/.test(s)&&d>=new Date('1900-01-01')&&d<=new Date()&&d.toISOString().startsWith(s))
+ check(/^\d{4}-\d{2}-\d{2}$/.test(s)&&d>=new Date('1900-01-01')&&(future||d<=new Date())&&d.toISOString().startsWith(s))
  return s
  }
  const measure=k=>{const s=text(k,8);check(!s||(/^\d+(\.\d+)?$/.test(s)&&+s>0&&+s<=500));return s}
  const bio={dob:date(text('dob')),position:text('position'),foot:text('foot'),height:measure('height'),weight:measure('weight'),phone:text('phone',40),emergency:text('emergency',180),nationality:text('nationality'),number:text('number',8),email:text('email',254)}
+ for(const key of ['state','city','secondaryPosition','gender','level','foot','previousClubs','trainingAge','secondPhone','observation','footballObservation','subscriptionStart']){
+ const max=['previousClubs','observation','footballObservation'].includes(key)?1000:key==='secondPhone'?40:100
+ bio[key]=key in b?text(key,max):previous?.bio?.[key]??''
+ }
+ check(['','Male','Female'].includes(bio.gender))
+ check(['','Professional','Semi-Professional','Amateur','Academy'].includes(bio.level))
+ check(!bio.trainingAge||(/^\d+(\.\d+)?$/.test(bio.trainingAge)&&Number(bio.trainingAge)<=100))
+ bio.subscriptionStart=date(bio.subscriptionStart,true)
+ bio.categories=b.categories??previous?.bio?.categories??[]
+ check(Array.isArray(bio.categories)&&bio.categories.length<=2&&new Set(bio.categories).size===bio.categories.length&&bio.categories.every(x=>['U10','U12','U14','U16','U18','U20','U23','Senior'].includes(x)))
  bio.phoneCountry=text('phoneCountry',2)
  bio.phone=normalizePhone(bio.phone,bio.phoneCountry)
  check(bio.phone)
@@ -400,6 +433,16 @@ function fields(b,admin){
  const health={}
  if(admin){
  for(const k of ['allergies','conditions','medications'])health[k]=text(k,1500)
+ const injuries=b.injuries??previous?.health?.injuries??[]
+ check(Array.isArray(injuries)&&injuries.length<=150)
+ health.injuries=injuries.map(r=>{
+ check(r&&typeof r==='object')
+ const when=date(str(r.date??'',10,0)),returnDate=date(str(r.returnDate??'',10,0),true),time=str(r.time??'',5,0),pain=r.pain??''
+ check(!returnDate||!when||returnDate>=when)
+ check(!time||/^([01]\d|2[0-3]):[0-5]\d$/.test(time))
+ check(['','yes','no'].includes(pain))
+ return {date:when,returnDate,time,pain,name:str(r.name,150),location:str(r.location??'',150,0),mechanism:str(r.mechanism??'',1000,0)}
+ })
  const history=b.history??[]
  check(Array.isArray(history)&&history.length<=150)
  health.history=history.map(item=>{check(item?.date);return {date:date(str(item.date,10)),description:str(item.description,1500)}}).sort((a,b)=>b.date.localeCompare(a.date))
@@ -426,7 +469,7 @@ api.post('/athletes',express.json({limit:'3mb'}),async({body:b,user:u},res)=>{
  try{
  result=await transaction(async()=>{
  const coach=u.admin?(b.coach===''||b.coach==null?null:b.coach):u.id
- if(!u.admin)check(!b.id&&(!b.coach||b.coach===u.id)&&!b.medical&&!b.note&&!b.history&&!b.allergies&&!b.conditions&&!b.medications,403)
+ if(!u.admin)check(!b.id&&(!b.coach||b.coach===u.id)&&!b.medical&&!b.note&&!b.history&&!b.injuries&&!b.allergies&&!b.conditions&&!b.medications,403)
  check(coach===null||typeof coach==='string')
  const c=coach===null?null:await one('SELECT name,can_add FROM users WHERE id=? AND enabled=1 AND admin=0 AND removed=0 FOR UPDATE',coach)
  check(coach===null?u.admin:c&&(u.admin||c.can_add),403)
@@ -459,7 +502,7 @@ async function requireEdit(u){
 }
 api.post('/athletes/:id',async({body:b,user:u,params:{id}},res)=>res.json(await transaction(async()=>{
  if(!u.admin){
- check(b.action==='edit'&&!['coach','medical','health','history','allergies','conditions','medications','note','photo','photoData'].some(k=>k in b),403)
+ check(b.action==='edit'&&!['coach','medical','health','history','injuries','allergies','conditions','medications','note','photo','photoData'].some(k=>k in b),403)
  await requireEdit(u)
  }
  let changed=null
@@ -476,9 +519,9 @@ api.post('/athletes/:id',async({body:b,user:u,params:{id}},res)=>res.json(await 
  if(b.active!==undefined)await setActivity(id,b.active)
  check(!b.nationality||nations.includes(b.nationality)||b.nationality===a.bio.nationality)
  if(!u.admin){
- const [name,club,,bio]=fields(b,false)
+ const [name,club,,bio]=fields(b,false,a)
  await run('UPDATE athletes SET name=?,club=?,bio=?,revision=revision+1 WHERE id=?',name,club,bio,id)
- }else await run('UPDATE athletes SET name=?,club=?,note=?,bio=?,health=?,revision=revision+1 WHERE id=?',...fields(b,true),id)
+ }else await run('UPDATE athletes SET name=?,club=?,note=?,bio=?,health=?,revision=revision+1 WHERE id=?',...fields(b,true,a),id)
  const next=await one('SELECT * FROM athletes WHERE id=?',id)
  const keys=['name','club','active'].filter(k=>a[k]!==next[k])
  for(const k of Object.keys(next.bio))if((a.bio?.[k]??'')!==next.bio[k]&&k!=='phoneCountry')keys.push(k)

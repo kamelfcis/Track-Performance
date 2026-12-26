@@ -94,7 +94,7 @@ export function Gate({children}){
  if(changed)db=await api('state')
  if(r.stop||db.user.id!==uid)return
  const until=Math.min(Date.now()+1800000,db.user.expires)
- await set('roster',{...db,user:{...db.user,phone:undefined,email:undefined,avatar:null},until,coaches:db.coaches.map(({email,...coach})=>coach),people:db.people.map(({id,name,club,coach,version})=>({id,name,club,coach,version,logs:[],photo:false}))})
+ await set('roster',{...db,user:{...db.user,phone:undefined,email:undefined,avatar:null},until,coaches:db.coaches.map(({email,...coach})=>coach),people:db.people.map(({id,name,club,coach,version,active})=>({id,name,club,coach,version,active,logs:[],photo:false}))})
  if(r.stop){await del('roster');return}
  C(rejected);O(false);D(db);P((await queued(uid)).length);E('')
  }catch(e){

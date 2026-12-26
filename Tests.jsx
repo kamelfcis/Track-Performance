@@ -4,8 +4,10 @@ import {api} from './auth.jsx'
 import {portrait} from './Athlete.jsx'
 import './tests.css'
 
-export function Catalog({data,t,people,admin,offline,avatar,log,edit,batch,message}){
+export function Catalog({data,date,t,people,admin,offline,avatar,log,edit,batch,message}){
  const [archived,set]=useState(false),[q,Q]=useState('')
+ const latest=new Map()
+ for(const p of people)for(const l of p.logs)latest.set(l.test,Math.max(latest.get(l.test)||0,l.time))
  const list=data.tests.map((test,j)=>({...test,j})).filter(x=>x.archived===archived&&(x.name+' '+x.unit).toLowerCase().includes(q.trim().toLowerCase()))
  return <>
  {message&&<div className="batchnote" role="status"><Check/>{message}</div>}
@@ -19,6 +21,7 @@ export function Catalog({data,t,people,admin,offline,avatar,log,edit,batch,messa
  <div className="testtitle"><span className={'avatar tone'+x.j%4}><Icon/></span>
  <div><h2>{x.name}</h2><small>{x.unit} · {x.up?t('Higher is better','الأعلى أفضل'):t('Lower is better','الأقل أفضل')}</small></div></div>
  {!offline&&<div className="coverage"><div><span>{t('Players tested','اللاعبون المختبرون')}</span><b>{count} / {people.length}</b></div><div className="meter"><div style={{width:100*count/(people.length||1)+'%'}}/></div></div>}
+ <div className="testDates"><small>{t('Last result','آخر نتيجة')} · {latest.has(x.id)?date(latest.get(x.id)):offline?t('Offline','غير متصل'):'—'}</small><small>{t('Test updated','تحديث الاختبار')} · {x.updated?date(Number(x.updated)):'—'}</small></div>
  <div className="testbtns">
  {!archived&&<><button className="primary" disabled={!people.length} onClick={()=>batch(x)}><Users/>{t('Group entry','تسجيل جماعي')}</button>
  <button className="link" disabled={!people.length} onClick={()=>log(undefined,x.j)}><Plus/>{t('Single result','نتيجة فردية')}</button></>}

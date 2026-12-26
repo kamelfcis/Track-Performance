@@ -1,3 +1,4 @@
+import {RosterFilters} from './PlayerStatus.jsx'
 import {ask,notifyUser} from './feedback.jsx'
 import Settings,{AccountImage} from './Settings.jsx'
 import {Settings as Gear} from 'lucide-react'
@@ -42,7 +43,7 @@ const coaches=data.coaches.map(c=>c.name),uid=data.user.id,admin=!!data.user.adm
 const db=React.useMemo(()=>{
  const testIndex=new Map(data.tests.map((t,i)=>[t.id,i]))
  const coachIndex=new Map(data.coaches.map((c,i)=>[c.id,i]))
- return {tests:data.tests.map(t=>[t.name,t.unit,t.up,t.archived]),people:data.people.map((p,i)=>({...p,i,c:coachIndex.get(p.coach)??-1,logs:p.logs.map(l=>({...l,j:testIndex.get(l.test)??-1}))}))}
+ return {tests:data.tests.map(t=>[t.name,t.unit,t.up,t.archived,t.updated]),people:data.people.map((p,i)=>({...p,active:p.active!==false,i,c:coachIndex.get(p.coach)??-1,logs:p.logs.map(l=>({...l,j:testIndex.get(l.test)??-1}))}))}
 },[data.tests,data.people,data.coaches])
 const [ar,A]=state(localStorage.lang==='ar'),dark=useDark(),[page,P]=state(0),[modal,M]=state(''),[id,I]=state(0),[test,T]=state(0),[q,Q]=state(''),[link,H]=state(''),[busy,B]=state(false)
 const t=(a,b)=>ar?b:a,people=db.people,p=db.people[id]||{logs:[]},ts=db.tests
@@ -80,7 +81,9 @@ function save(e){
 const labels=[t('Overview','الرئيسية'),t('Players','اللاعبون'),t('Coaches','المدربون'),t('Tests','الاختبارات'),t('Reports','التقارير'),t('Settings','الإعدادات')]
 const invite=t('Invite coach','دعوة مدرب'),add=t('Log result','سجّل نتيجة'),newP=t('Add player','إضافة لاعب'),newT=t('New test','اختبار جديد'),edit=t('Manage access','إدارة الصلاحيات'),profile=t('Player profile','ملف اللاعب'),history=t('Test history','سجل الاختبار')
 const date=n=>new Date(n).toLocaleDateString(ar?'ar-EG':'en-GB',{day:'numeric',month:'short',year:'numeric'})
-function go(i){P(i);Q('');M('');window.scrollTo(0,0)}
+const [status,filterStatus]=state(0)
+const visible=people.filter(a=>(!status||a.active===(status===1))&&a.name.toLowerCase().includes(q.trim().toLowerCase()))
+function go(i){filterStatus(0);P(i);Q('');M('');window.scrollTo(0,0)}
 function show(i){I(i);M(profile)}
 function log(i,j=data.tests.findIndex(x=>!x.archived)){if(j<0||data.tests[j]?.archived)return notifyUser(t('No active test available','لا يوجد اختبار متاح'));if(!people.length)return notifyUser(t('Assign a player first','أضف لاعبًا أولًا'));I(i??people[0]?.i);T(j);M(add)}
 const avatar=(name,i)=><span className={'avatar tone'+i%4}>{name.split(' ').slice(0,2).map(w=>w[0])}</span>
@@ -116,11 +119,11 @@ return <>
 <section>
 {page===0?<><article><small>{date(Date.now())}</small><h1>{t('Welcome back, ','أهلًا، ')}{data.user.name.split(' ')[0]}</h1>{!people.length&&canAdd?button(newP,()=>create()):button(add,()=>log())}</article>
 <Dashboard {...{data,people,t,ar,admin,avatar,show,go,chart,date,offline}}/></>:<div className="line"><h1>{labels[page]}</h1>{page>=4?null:page===2?button(invite,()=>{H('');M(invite)}):page===1&&canAdd?button(newP,()=>create()):page===3&&admin?!offline&&button(newT,()=>configure(null,'create')):button(add,()=>log())}</div>}
-{page===0?null:page===5?<Settings {...{data,t,ar,refresh,offline,avatar,logout}}/>:page===4?<Reports {...{people,t,ar,data,pending,offline}}/>:page===1?<div className="box rosterbox">
-<div className="line"><h2>{page?t('All players','كل اللاعبين'):t('Recent results','أحدث النتائج')}</h2>{page?<label className="search"><Search/><input placeholder={t('Search','بحث')} value={q} onChange={e=>Q(e.target.value)}/></label>:<button className="link" onClick={()=>go(1)}>{t('All players','كل اللاعبين')}<ArrowRight/></button>}</div>
+{page===0?null:page===5?<Settings {...{data,t,ar,refresh,offline,avatar,logout}}/>:page===4?<Reports {...{people,t,ar,data,pending,offline}}/>:page===1?<div className="box rosterbox"><RosterFilters people={people} value={status} onChange={filterStatus} t={t}/>
+<div className="line"><h2>{page?[t('All players','كل اللاعبين'),t('Active players','اللاعبون النشطون'),t('Inactive players','اللاعبون غير النشطين')][status]:t('Recent results','أحدث النتائج')}</h2>{page?<label className="search"><Search/><input placeholder={t('Search','بحث')} value={q} onChange={e=>Q(e.target.value)}/></label>:<button className="link" onClick={()=>go(1)}>{t('All players','كل اللاعبين')}<ArrowRight/></button>}</div>
 <div className="row headings"><span>{t('Player','اللاعب')}</span><span>{t('Coach','المدرب')}</span><span>{t('Latest test','آخر اختبار')}</span><span>{t('Result','النتيجة')}</span><span>{t('Trend','التطور')}</span><span>{t('Date','التاريخ')}</span></div>
-{(people.filter(a=>a.name.toLowerCase().includes(q.toLowerCase())).map(a=>({...a.logs[0],a}))).map(({a,j,v,time},k)=><button className="row" key={a.id} onClick={()=>show(a.i)}><span className="flex items-center gap-3">{portrait(a,avatar)}<div><b>{a.name}</b><small>{a.club}</small></div></span><span>{coaches[a.c]||t('Unassigned','بدون مدرب')}</span><span>{ts[j]?.[0]||'—'}</span><b>{v} {ts[j]?.[1]}</b><span>{chart(a.logs.filter(l=>l.j===j&&l.time<=time),j)}</span><span>{time&&date(time)}</span><ChevronRight/></button>)}
-{(!people.length||page===1&&!people.some(a=>a.name.toLowerCase().includes(q.toLowerCase())))&&<Empty t={t} search={!!q.trim()} hint={!people.length&&!canAdd?t('Ask your admin to assign players.','اطلب من المدير إسناد لاعبين.'):''}/>}</div>:page===2?<Coaches {...{data,refresh,people,t,avatar,task,busy,show,create,offline}} assign={i=>{I(i);M(edit)}} issue={url=>{H(url);M(invite)}}/>:<Catalog {...{data,t,people,admin,offline,avatar,log,message}} edit={configure} batch={x=>{choose(x);notice('');M(group)}}/>}
+{(visible.map(a=>({...a.logs[0],a}))).map(({a,j,v,time},k)=><button className="row" key={a.id} onClick={()=>show(a.i)}><span className="flex items-center gap-3">{portrait(a,avatar)}<div><b>{a.name}</b><small>{a.club}</small></div></span><span>{coaches[a.c]||t('Unassigned','بدون مدرب')}</span><span>{ts[j]?.[0]||'—'}</span><b>{v} {ts[j]?.[1]}</b><span>{chart(a.logs.filter(l=>l.j===j&&l.time<=time),j)}</span><span>{time&&date(time)}</span><ChevronRight/></button>)}
+{!visible.length&&<Empty t={t} search={!!q.trim()||!!status} hint={!people.length&&!canAdd?t('Ask your admin to assign players.','اطلب من المدير إسناد لاعبين.'):''}/>}</div>:page===2?<Coaches {...{data,refresh,people,t,avatar,task,busy,show,create,offline}} assign={i=>{I(i);M(edit)}} issue={url=>{H(url);M(invite)}}/>:<Catalog {...{data,date,t,people,admin,offline,avatar,log,message}} edit={configure} batch={x=>{choose(x);notice('');M(group)}}/>}
 {page===1&&admin&&!offline&&<button className="archiveBtn" disabled={busy} onClick={()=>task(async()=>{setItems(await api('archive'));M(archive)})}>{archive}</button>}{pending&&<footer>{t('Unsynced results or offline','نتائج معلقة أو بدون اتصال')}</footer>}
 </section></main>
 <Dialog.Root open={!!modal} onOpenChange={dismiss}><Dialog.Portal><Dialog.Overlay className="overlay"/><Dialog.Content aria-describedby={undefined} key={modal} onOpenAutoFocus={e=>{if(modal===add){e.preventDefault();e.target.querySelector('[name=value]')?.focus()}}} className={'dialog '+([profile,change,newP].includes(modal)?'player':'')}><div className="line"><Dialog.Title>{modal}</Dialog.Title><Dialog.Close aria-label="Close"><X/></Dialog.Close></div>
@@ -128,7 +131,7 @@ return <>
 modal===group?<GroupEntry test={selected} {...{t,people,offline,avatar,result,dirtyGroup}} finish={n=>{dirtyGroup.current=false;close();notice(selected.name+' · '+n+' '+t('saved on device','تم حفظها على الجهاز'));refresh()}}/>:
 modal===invite&&link?<><p>{t('Private one-time link · 24 hours. Share directly with this coach.','رابط خاص لمرة واحدة صالح ليوم واحد. شاركه مع المدرب فقط.')}</p><input readOnly value={link} onFocus={e=>e.target.select()}/><button className="link" onClick={()=>navigator.clipboard.writeText(link)}>{t('Copy','نسخ')}</button></>:
 modal===archive?<Archive {...profileProps} items={items}/>:
-modal===profile&&p.id?<Athlete report={()=>M(labels[4])} {...profileProps} {...{a:{...p,i:id},offline,avatar,ts,date,log,chart}} edit={()=>M(change)} transfer={()=>M(edit)}/>:
+modal===profile&&p.id?<Athlete report={()=>M(labels[4])} {...profileProps} {...{a:{...p,i:id},offline,avatar,ts,date,result,chart}} edit={()=>M(change)} transfer={()=>M(edit)}/>:
 modal===change||modal===newP?<AthleteForm {...profileProps} a={modal===change?p:null} target={target}/>:<form key={modal} onSubmit={save}>
 {modal===add?<>{!people.length&&t('No assigned players','لا يوجد لاعبون مسندون')}<select required aria-label="Player" name="id" defaultValue={p.id}>{people.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select><select aria-label="Test" name="test" defaultValue={test}>{ts.map(([n,u,,archived],i)=>!archived&&<option key={i} value={i}>{n} ({u})</option>)}</select><input autoFocus inputMode="decimal" required type="number" step="any" min="0.001" name="value" placeholder={t('Result','النتيجة')}/></>:<>
 {modal!==edit&&<input name="name" placeholder={t('Name','الاسم')} required pattern=".*\S.*"/>}

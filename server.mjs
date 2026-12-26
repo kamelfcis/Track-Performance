@@ -14,9 +14,9 @@ const secure=origin.startsWith('https://')
 const viewOrigin=origin==='https://trackplayer.abdelrhmanabdelkhalek.com'?'https://view.trackplayer.abdelrhmanabdelkhalek.com':origin
 if(!secure&&(origin!=='http://127.0.0.1:'+port||env.NODE_ENV==='production'))throw Error('HTTPS origin required')
 const token=()=>randomBytes(32).toString('hex'),hash=x=>createHash('sha256').update(x).digest('hex')
-const audit=async(actor,event,target='',subject=null)=>run(
- 'INSERT INTO audit(time,actor,event,target,who,subject) VALUES(?,?,?,?,(SELECT name FROM users WHERE id=?),?)',
- Date.now(),actor,event,target,actor,subject)
+const audit=async(actor,event,target='',subject=null,changed=null)=>run(
+ 'INSERT INTO audit(time,actor,event,target,who,subject,changed) VALUES(?,?,?,?,(SELECT name FROM users WHERE id=?),?,?)',
+ Date.now(),actor,event,target,actor,subject,changed)
 function check(ok,status=400){if(!ok)throw Object.assign(Error(),{status})}
 function str(x,max=100,min=1){check(typeof x==='string'&&x.trim().length>=min&&x.trim().length<=max);return x.trim()}
 function email(x){const v=str(x,254).toLowerCase();check(/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v));return v}
@@ -32,7 +32,7 @@ if(!await one("SELECT id FROM users WHERE id='admin'")){
 if(!await one('SELECT id FROM tests')){
  const seed=JSON.parse((await import('node:fs')).readFileSync('tests.json','utf8'))
  await transaction(async()=>{
- for(const t of seed)await run('INSERT INTO tests(id,name,unit,up) VALUES(?,?,?,?)',t.id,t.name,t.unit,t.up)
+ for(const t of seed)await run('INSERT INTO tests(id,name,unit,up,updated) VALUES(?,?,?,?,?)',t.id,t.name,t.unit,t.up,Date.now())
  })
 }
 const bucket=env.R2_BUCKET
@@ -307,6 +307,23 @@ api.post('/reports/:id',reportLimit,async(req,res)=>{
  await audit(u.id,'report '+from+' '+to+' '+lang,id,a.name)
  res.attachment('TrackPlayer-'+from+'-'+to+'.pdf').type('application/pdf').send(pdf)
 })
+api.get('/athletes/:id/history',async({user:u,params:{id},query},res)=>{
+ const a=await access(u,id)
+ const before=query.before||'9223372036854775807'
+ check(typeof before==='string'&&/^[0-9]{1,19}$/.test(before)&&BigInt(before)<=9223372036854775807n)
+ const rows=await all(`SELECT l.seq::text AS cursor,l.time,COALESCE(l.who,actor.name) AS who,
+ CASE WHEN l.event LIKE 'assignment %' THEN 'assignment' WHEN l.event LIKE 'created athlete %' THEN 'created' ELSE l.event END AS event,
+ l.changed,r.value,t.name AS test,t.unit
+ FROM audit l LEFT JOIN users actor ON actor.id=l.actor
+ LEFT JOIN results r ON l.event='result' AND r.id=l.target AND r.athlete=?
+ LEFT JOIN tests t ON t.id=r.test
+ WHERE l.seq < ? AND (r.id IS NOT NULL OR (l.target=? AND (l.event IN ('photo','athlete edit','athlete delete','athlete restore','share issued','share opened','share revoked') OR l.event LIKE 'assignment %' OR l.event LIKE 'created athlete %' OR l.event LIKE 'report %')))
+ ORDER BY l.seq DESC LIMIT 41`,id,before,id)
+ const more=rows.length>40
+ if(more)rows.pop()
+ if(!u.admin&&!a.medical)for(const row of rows)row.changed=row.changed?.split(',').filter(k=>k!=='medical').join(',')
+ res.json({rows,more})
+})
 api.get('/photo/:id',async({user:u,params},res)=>{
  const a=await access(u,params.id);check(r2&&a.photo,404)
  const file=await r2.send(new GetObjectCommand({Bucket:bucket,Key:a.photo}))
@@ -370,6 +387,7 @@ api.post('/athletes',express.json({limit:'3mb'}),async({body:b,user:u},res)=>{
  await run('INSERT INTO athletes(id,coach,medical,name,club,note,bio,health,photo) VALUES(?,?,?,?,?,?,?,?,?)',id,coach,+medical,...fields(b,!!u.admin),uploaded??null)
  if(uploaded)await audit(u.id,'photo',id,b.name)
  }
+ if(!b.id&&b.active!==undefined)await setActivity(id,b.active)
  const player=await one('SELECT name FROM athletes WHERE id=?',id)
  await audit(u.id,(b.id?'assignment ':'created athlete ')+coach+' medical='+medical,id,player.name+' → '+(c?.name??'Unassigned'))
  return {ok:true,id}
@@ -380,6 +398,10 @@ api.post('/athletes',express.json({limit:'3mb'}),async({body:b,user:u},res)=>{
  }
  res.json(result)
 })
+async function setActivity(id,value){
+ check(typeof value==='boolean')
+ await run('UPDATE athletes SET active=? WHERE id=?',value,id)
+}
 async function requireEdit(u){
  if(!u.admin)check(await one('SELECT id FROM users WHERE id=? AND enabled=1 AND removed=0 AND can_edit=1 FOR UPDATE',u.id),403)
 }
@@ -388,6 +410,7 @@ api.post('/athletes/:id',async({body:b,user:u,params:{id}},res)=>res.json(await 
  check(b.action==='edit'&&!['coach','medical','health','history','allergies','conditions','medications','note','photo','photoData'].some(k=>k in b),403)
  await requireEdit(u)
  }
+ let changed=null
  if(b.action==='restore'){
  const owner=b.coach===''||b.coach==null?null:b.coach
  if(owner!==null)check(typeof owner==='string'&&await one('SELECT id FROM users WHERE id=? AND admin=0 AND enabled=1 AND removed=0 FOR UPDATE',owner))
@@ -398,14 +421,20 @@ api.post('/athletes/:id',async({body:b,user:u,params:{id}},res)=>res.json(await 
  if(b.action==='delete')await run('UPDATE athletes SET archived=true,medical=0,version=version+1 WHERE id=?',id)
  else{
  check(b.action==='edit')
+ if(b.active!==undefined)await setActivity(id,b.active)
  check(!b.nationality||nations.includes(b.nationality)||b.nationality===a.bio.nationality)
  if(!u.admin){
  const [name,club,,bio]=fields(b,false)
  await run('UPDATE athletes SET name=?,club=?,bio=?,revision=revision+1 WHERE id=?',name,club,bio,id)
  }else await run('UPDATE athletes SET name=?,club=?,note=?,bio=?,health=?,revision=revision+1 WHERE id=?',...fields(b,true),id)
+ const next=await one('SELECT * FROM athletes WHERE id=?',id)
+ const keys=['name','club','active'].filter(k=>a[k]!==next[k])
+ for(const k of Object.keys(next.bio))if((a.bio?.[k]??'')!==next.bio[k]&&k!=='phoneCountry')keys.push(k)
+ if(a.note!==next.note||JSON.stringify(a.health)!==JSON.stringify(next.health))keys.push('medical')
+ changed=keys.join(',')
  }
  }
- await audit(u.id,'athlete '+b.action,id,(await one('SELECT name FROM athletes WHERE id=?',id)).name)
+ await audit(u.id,'athlete '+b.action,id,(await one('SELECT name FROM athletes WHERE id=?',id)).name,changed)
  return {ok:true}
 })))
 api.post('/photo/:id',express.raw({type:'image/jpeg',limit:'2mb'}),async({user:u,body,params},res)=>{
@@ -512,7 +541,7 @@ function testData(b){
 }
 api.post('/tests',async({body:b,user:u},res)=>res.json(await transaction(async()=>{
  const id=randomUUID()
- await run('INSERT INTO tests(id,name,unit,up) VALUES(?,?,?,?)',id,...testData(b))
+ await run('INSERT INTO tests(id,name,unit,up,updated) VALUES(?,?,?,?,?)',id,...testData(b),Date.now())
  await audit(u.id,'create test',id,str(b.name))
  return {ok:true,id}
 })))
@@ -533,10 +562,11 @@ api.post('/tests/:id',async({params:{id},body:b,user:u},res)=>res.json(await tra
  if(unit!==old.unit){
  next=randomUUID()
  await run('UPDATE tests SET archived=true,revision=revision+1 WHERE id=?',id)
- await run('INSERT INTO tests(id,name,unit,up) VALUES(?,?,?,?)',next,name,unit,up)
+ await run('INSERT INTO tests(id,name,unit,up,updated) VALUES(?,?,?,?,?)',next,name,unit,up,Date.now())
  }else await run('UPDATE tests SET name=?,up=?,revision=revision+1 WHERE id=?',name,up,id)
  }
  }
+ if(next===id&&(b.action==='edit'||(b.action==='restore'&&b.name&&b.name!==old.name)))await run('UPDATE tests SET updated=? WHERE id=?',Date.now(),id)
  await audit(u.id,'test '+b.action,id,b.action==='edit'?old.name+' ('+old.unit+') → '+str(b.name)+' ('+str(b.unit,20)+')':old.name)
  return {ok:true,id:next}
 })))

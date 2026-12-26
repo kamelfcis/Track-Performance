@@ -1,3 +1,4 @@
+import Training from './Training.jsx'
 import {PlayerStatus} from './PlayerStatus.jsx'
 import {PlayerPhone,Nationality,Position,PlayerPhoto} from './PlayerForm.jsx'
 import {countryName,positionName,normalizePhone} from './player-data.mjs'
@@ -118,7 +119,7 @@ export function Athlete({report,a,data,t,avatar,ts,date,chart,result,admin,offli
  openEntry(null)
  })
  }
- const [tab,set]=useState(0)
+ const [tab,set]=useState(0),[section,choose]=useState(0)
  const coach=data.coaches[a.c],bio={...a.bio,nationality:countryName(a.bio?.nationality,t('en','ar')),position:positionName(a.bio?.position,t('en','ar'))},health=a.health
  const actions=!!(admin||data.user.can_edit)&&!offline
  const tabs=[t('Performance','الأداء'),t('Details','البيانات'),t('Activity history','سجل النشاط')]
@@ -127,7 +128,7 @@ export function Athlete({report,a,data,t,avatar,ts,date,chart,result,admin,offli
  return <>
  <div className="playerbanner"><div className="headshot">{portrait(a,avatar)}
  {actions&&data.storage&&<label title={t('Change photo','تغيير الصورة')}><Camera/><input type="file" disabled={busy} aria-label="Upload portrait" accept="image/jpeg,image/png,image/webp" onChange={photo}/></label>}</div>
- <div><h2>{a.name}</h2><PlayerStatus active={a.active} t={t}/><span>{[bio.number&&'#'+bio.number,bio.position,a.club].filter(Boolean).join(' · ')}</span><small>{t('Coach','المدرب')} · {coach?.name||t('Unassigned','بدون مدرب')}</small></div></div>
+ <div><h2>{a.name}</h2><bdi className="playerCode">{a.code}</bdi> <PlayerStatus active={a.active} t={t}/><span>{[bio.number&&'#'+bio.number,bio.position,a.club].filter(Boolean).join(' · ')}</span><small>{t('Coach','المدرب')} · {coach?.name||t('Unassigned','بدون مدرب')}</small></div></div>
  {a.active&&entry!==null&&<form className="inlineResult" onSubmit={record}>
  <h2>{t('Log result','سجّل نتيجة')} · {a.name}</h2>
  <select aria-label={t('Test','الاختبار')} name="test" defaultValue={entry} required>{data.tests.filter(x=>!x.archived).map(x=><option key={x.id} value={x.id}>{x.name} ({x.unit})</option>)}</select>
@@ -140,7 +141,10 @@ export function Athlete({report,a,data,t,avatar,ts,date,chart,result,admin,offli
  {!offline&&<div className="vitals">{[[t('Age','العمر'),age(bio.dob)],[t('Height · cm','الطول · سم'),bio.height],[t('Weight · kg','الوزن · كجم'),bio.weight],[t('Results','النتائج'),a.logs.length]].map(([label,v])=><div key={label}>{label}<strong>{v===''||v==null?'—':v}</strong></div>)}</div>}
  {offline?a.active&&<button className="primary mt-3" onClick={()=>log(a.i)}><Plus/>{t('Log result','سجّل نتيجة')}</button>:<>
  <div className="athnav">{tabs.map((label,i)=><button key={i} aria-pressed={i===tab} onClick={()=>set(i)}>{label}</button>)}</div>
- {tab===0&&<Performance {...{a,t,ts,date,log:a.active?log:null,chart}}/>}
+ {tab===0&&<>
+ <div className="performanceNav">{[t('Tests','الاختبارات'),t('Monthly Goals','الأهداف الشهرية'),t('Weekly Training Log','سجل التدريب الأسبوعي')].map((label,i)=><button key={i} aria-pressed={section===i} onClick={()=>choose(i)}>{label}</button>)}</div>
+ {section===0?<Performance {...{a,t,ts,date,log:a.active?log:null,chart}}/>:<Training key={a.id+'-'+section} {...{a,t,data,date}} weekly={section===2}/>}
+ </>}
  {tab===1&&info(basic,{...a,...bio})}
  {tab===2&&<PlayerHistory key={a.id} id={a.id} t={t} date={date}/>}
  {tab===1&&health&&<><h2>{t('Medical history','التاريخ الطبي')}</h2>{info(medical,{...health,note:a.note})}<h2>{t('Medical timeline','السجل الطبي')}</h2>{!health.history?.length&&<p>{t('No events recorded','لا توجد أحداث مسجلة')}</p>}{health.history?.map((h,i)=><div className="eventrow" key={i}><small>{h.date}</small>{h.description}</div>)}</>}
@@ -156,6 +160,8 @@ export function Archive({items,data,t,task,busy,close}){
 function PlayerHistory({id,t,date}){
  const [rows,setRows]=useState([]),[more,setMore]=useState(false),[phase,setPhase]=useState('loading')
  const events={
+ 'goal added':['Goal added','إضافة هدف'],'goal edited':['Goal updated','تعديل هدف'],'goal removed':['Goal removed','حذف هدف'],
+ 'session added':['Training week recorded','تسجيل أسبوع تدريب'],'session edited':['Training week updated','تعديل أسبوع تدريب'],'session removed':['Training week removed','حذف أسبوع تدريب'],
  created:['Player added','إضافة اللاعب'],assignment:['Assignment or access changed','تغيير المدرب أو الصلاحيات'],
  'athlete edit':['Profile updated','تعديل البيانات'],'athlete delete':['Player archived','أرشفة اللاعب'],
  'athlete restore':['Player restored','استرجاع اللاعب'],photo:['Photo updated','تحديث الصورة'],

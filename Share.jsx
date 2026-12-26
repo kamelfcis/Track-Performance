@@ -86,7 +86,7 @@ export function Guest({Performance}){
  },[viewer])
  const tests=[],logs=data?.logs.map((l,id)=>{let j=tests.findIndex(x=>x[4]===l.test);if(j<0)j=tests.push([l.name,l.unit,l.up,false,l.test])-1;return {...l,id,j}})
  return <div className="guest"><div className="guestbrand"><img src="/192.png" width="38" alt=""/>AA Performance<button onClick={()=>A(!ar)}>{ar?'EN':'عربي'}</button></div>
- {data?<><div className="playerbanner">{photo&&<img src={photo} alt=""/>}<div><h2>{data.name}</h2>{[data.number&&'#'+data.number,positionName(data.position,t('en','ar')),data.club].filter(Boolean).join(' · ')}</div></div>
+ {data?<><div className="playerbanner">{photo&&<img src={photo} alt=""/>}<div><h2>{data.name}</h2>{[data.code,data.number&&'#'+data.number,positionName(data.position,t('en','ar')),data.club].filter(Boolean).join(' · ')}</div></div>
  <div className="guestbar"><Clock3/><strong dir="ltr">{Math.floor(left/60)}:{String(left%60).padStart(2,'0')}</strong>{t('remaining','متبقي')}<button onClick={()=>{api('viewer/close',{viewer}).catch(()=>{});end()}}>{t('Close','إغلاق')}</button></div>
  <h2>{t('Your performance','تطور أدائك')}</h2>
  {logs.length?<Performance a={{logs}} ts={tests} t={t} chart={()=>null} date={x=>new Date(x).toLocaleDateString(ar?'ar-EG':'en-GB')}/>:<p>{t('No results yet','لم تُسجل نتائج بعد')}</p>}</>:<section className="guestintro"><LockKeyhole/>

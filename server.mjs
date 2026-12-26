@@ -18,6 +18,7 @@ const audit=async(actor,event,target='',subject=null,changed=null)=>run(
  'INSERT INTO audit(time,actor,event,target,who,subject,changed) VALUES(?,?,?,?,(SELECT name FROM users WHERE id=?),?,?)',
  Date.now(),actor,event,target,actor,subject,changed)
 function check(ok,status=400){if(!ok)throw Object.assign(Error(),{status})}
+const playerCode=a=>'TP-'+String(a.rowid).padStart(5,'0')
 function str(x,max=100,min=1){check(typeof x==='string'&&x.trim().length>=min&&x.trim().length<=max);return x.trim()}
 function email(x){const v=str(x,254).toLowerCase();check(/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v));return v}
 const invite=()=>{const raw=token();return {link:origin+'/#invite='+raw,args:[hash(raw),Date.now()+86400000]}}
@@ -130,7 +131,7 @@ api.post('/viewer/close',async({body},res)=>{
  res.json({ok:true})
 })
 api.post('/viewer/read',async({body},res)=>{
- const validate=()=>one('SELECT p.athlete,p.expires,a.name,a.club,a.bio,a.photo'+validView+' AND p.viewer=?',Date.now(),viewKey(body.viewer))
+ const validate=()=>one('SELECT p.athlete,p.expires,a.rowid,a.name,a.club,a.bio,a.photo'+validView+' AND p.viewer=?',Date.now(),viewKey(body.viewer))
  const a=await validate()
  check(a,410)
  if(body.check)return res.json({remaining:a.expires-Date.now()})
@@ -143,7 +144,7 @@ api.post('/viewer/read',async({body},res)=>{
  }
  const logs=await all('SELECT t.id AS test,t.name,t.unit,t.up,r.value AS v,r.time FROM results r JOIN tests t ON r.test=t.id WHERE r.athlete=? ORDER BY r.time DESC,r.received DESC',a.athlete)
  check(await validate(),410)
- res.json({name:a.name,club:a.club,position:a.bio.position,number:a.bio.number,photo:!!a.photo,logs,remaining:a.expires-Date.now()})
+ res.json({code:playerCode(a),name:a.name,club:a.club,position:a.bio.position,number:a.bio.number,photo:!!a.photo,logs,remaining:a.expires-Date.now()})
 })
 api.use(async(req,res,next)=>{
  const s=sid(req),now=Date.now()
@@ -202,6 +203,7 @@ async function dashboard(u){
  const byId=new Map()
  for(const a of people){
  if(!u.admin&&!a.medical){delete a.note;delete a.health}
+ a.code=playerCode(a)
  a.portrait=a.photo?.split('/').pop()
  a.photo=!!a.photo
  a.logs=[]
@@ -299,7 +301,7 @@ api.post('/reports/:id',reportLimit,async(req,res)=>{
  const file=await r2.send(new GetObjectCommand({Bucket:bucket,Key:a.photo}))
  photo='data:image/jpeg;base64,'+Buffer.from(await file.Body.transformToByteArray()).toString('base64')
  }
- const pdf=await pdfReport({athlete:a,coach:coach?.name??(lang==='ar'?'بدون مدرب':'Unassigned'),photo,lang,from,to,groups:groupResults(rows,from,to)})
+ const pdf=await pdfReport({athlete:{...a,code:playerCode(a)},coach:coach?.name??(lang==='ar'?'بدون مدرب':'Unassigned'),photo,lang,from,to,groups:groupResults(rows,from,to)})
  const now=Date.now()
  check(await one('SELECT uid FROM sessions JOIN users ON users.id=uid WHERE sid=? AND uid=? AND enabled=1 AND expires>? AND seen>?',sid(req),u.id,now,now-1800000),401)
  const fresh=await access(u,id)
@@ -307,6 +309,56 @@ api.post('/reports/:id',reportLimit,async(req,res)=>{
  await audit(u.id,'report '+from+' '+to+' '+lang,id,a.name)
  res.attachment('TrackPlayer-'+from+'-'+to+'.pdf').type('application/pdf').send(pdf)
 })
+function trainingDay(day){
+ check(typeof day==='string'&&/^20\d\d-\d\d-\d\d$/.test(day))
+ const d=new Date(day+'T00:00:00Z')
+ check(Number.isFinite(+d)&&d.toISOString().slice(0,10)===day)
+ return day
+}
+api.get('/athletes/:id/training',async({user:u,params:{id},query:q},res)=>{
+ await access(u,id)
+ const from=trainingDay(q.from),to=trainingDay(q.to)
+ check(['session','goal'].includes(q.kind)&&from<=to&&Date.parse(to)-Date.parse(from)<=31*86400000)
+ res.json(await all('SELECT id,day,payload,revision FROM player_training WHERE athlete=? AND kind=? AND NOT removed AND day BETWEEN ? AND ? ORDER BY day DESC,updated DESC',id,q.kind,from,to))
+})
+api.post('/athletes/:id/training',async({user:u,params:{id},body:b},res)=>res.json(await transaction(async()=>{
+ const a=await access(u,id,true)
+ check(a.active&&a.version===b.version,409)
+ const kind=b.kind
+ check(['session','goal'].includes(kind))
+ const itemId=b.id?str(b.id):randomUUID()
+ const old=b.id?await one('SELECT * FROM player_training WHERE id=? AND athlete=? AND kind=? AND NOT removed FOR UPDATE',itemId,id,kind):null
+ if(b.id)check(old&&old.revision===b.revision,409)
+ if(b.action==='remove'){
+ check(old)
+ await run('UPDATE player_training SET removed=true,updated=?,actor=?,revision=revision+1 WHERE id=?',Date.now(),u.id,itemId)
+ }else{
+ check(b.action==='save')
+ const day=trainingDay(b.day)
+ let payload
+ if(kind==='session'){
+ check(new Date(day).getUTCDay()===6)
+ check([b.completed,b.missed].every(n=>Number.isSafeInteger(n)&&n>=0&&n<=999))
+ payload={completed:b.completed,missed:b.missed,reason:b.missed?str(b.reason,1000):'',notes:str(b.notes??'',1000,0)}
+ }else{
+ check(day.endsWith('-01'))
+ if(b.test){
+ const test=await one('SELECT * FROM tests WHERE id=?',str(b.test))
+ check(test&&(!test.archived||old?.payload.test===test.id))
+ check(Number.isFinite(b.target)&&b.target>0&&b.target<=1e7)
+ payload={test:test.id,target:b.target}
+ }else{
+ check(typeof b.done==='boolean')
+ payload={text:str(b.text,300),done:b.done}
+ }
+ }
+ if(old)await run('UPDATE player_training SET payload=?,day=?,actor=?,updated=?,revision=revision+1 WHERE id=?',JSON.stringify(payload),day,u.id,Date.now(),itemId)
+ else await run('INSERT INTO player_training(id,athlete,kind,day,payload,updated,actor) VALUES(?,?,?,?,?,?,?)',itemId,id,kind,day,JSON.stringify(payload),Date.now(),u.id)
+ }
+ await audit(u.id,kind+' '+(b.action==='remove'?'removed':old?'edited':'added'),id,a.name)
+ return {id:itemId}
+})))
+
 api.get('/athletes/:id/history',async({user:u,params:{id},query},res)=>{
  const a=await access(u,id)
  const before=query.before||'9223372036854775807'
@@ -317,7 +369,7 @@ api.get('/athletes/:id/history',async({user:u,params:{id},query},res)=>{
  FROM audit l LEFT JOIN users actor ON actor.id=l.actor
  LEFT JOIN results r ON l.event='result' AND r.id=l.target AND r.athlete=?
  LEFT JOIN tests t ON t.id=r.test
- WHERE l.seq < ? AND (r.id IS NOT NULL OR (l.target=? AND (l.event IN ('photo','athlete edit','athlete delete','athlete restore','share issued','share opened','share revoked') OR l.event LIKE 'assignment %' OR l.event LIKE 'created athlete %' OR l.event LIKE 'report %')))
+ WHERE l.seq < ? AND (r.id IS NOT NULL OR (l.target=? AND (l.event IN ('photo','athlete edit','athlete delete','athlete restore','share issued','share opened','share revoked') OR l.event LIKE 'assignment %' OR l.event LIKE 'created athlete %' OR l.event LIKE 'goal %' OR l.event LIKE 'session %' OR l.event LIKE 'report %')))
  ORDER BY l.seq DESC LIMIT 41`,id,before,id)
  const more=rows.length>40
  if(more)rows.pop()

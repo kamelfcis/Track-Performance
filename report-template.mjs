@@ -35,7 +35,7 @@ function renderReport({athlete:a,coach,from,to,lang,groups,photo,logo,style}){
  const title=t('Player performance','تقرير أداء اللاعب')
  const profile=`<div class="heading"><h1>${title}</h1>${period}</div>
  <div class="hero">${photo?`<img src="${photo}">`:`<div class="initials">${esc(a.name.split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase())}</div>`}
- <div><h2 dir="auto">${esc(a.name)}</h2><span>${[bio.number&&'#'+bio.number,bio.position,a.club].filter(Boolean).map(esc).join(' &nbsp; · &nbsp; ')}</span></div></div>
+ <div><h2 dir="auto">${esc(a.name)}</h2><span>${[a.code,bio.number&&'#'+bio.number,bio.position,a.club].filter(Boolean).map(esc).join(' &nbsp; · &nbsp; ')}</span></div></div>
  <div class="facts">${field(t('Coach','المدرب'),coach)}${field(t('Date of birth','تاريخ الميلاد'),bio.dob&&date(bio.dob))}${field(t('Nationality','الجنسية'),bio.nationality)}${field(t('Height','الطول'),bio.height&&bio.height+' cm')}${field(t('Weight','الوزن'),bio.weight&&bio.weight+' kg')}${field(t('Preferred foot','القدم المفضلة'),bio.foot)}</div>
  <div class="stats">${stat(t('Tests recorded','الاختبارات'),groups.length)}${stat(t('Results','النتائج'),total)}${stat(t('Tests improved','اختبارات تحسّنت'),groups.filter(g=>g.delta>0).length)}</div>`
  const table=(cols,lines)=>`<table><thead><tr>${cols.map(c=>`<th>${c}</th>`).join('')}</tr></thead><tbody>${lines.map(row=>`<tr>${row.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table>`

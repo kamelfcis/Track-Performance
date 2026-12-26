@@ -9,12 +9,20 @@ BEGIN;
 CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,name TEXT NOT NULL,email TEXT UNIQUE NOT NULL,admin INT DEFAULT 0,enabled INT DEFAULT 1,salt TEXT,pw BYTEA,invite TEXT UNIQUE,until BIGINT,fail INTEGER DEFAULT 0,locked BIGINT DEFAULT 0,rowid BIGSERIAL);
 CREATE TABLE IF NOT EXISTS sessions(sid TEXT PRIMARY KEY,uid TEXT REFERENCES users,expires BIGINT,seen BIGINT);
 CREATE TABLE IF NOT EXISTS athletes(id TEXT PRIMARY KEY,name TEXT,club TEXT,coach TEXT REFERENCES users,medical INTEGER,note TEXT,version INTEGER DEFAULT 1,photo TEXT,rowid BIGSERIAL);
+CREATE UNIQUE INDEX IF NOT EXISTS athlete_number ON athletes(rowid);
 CREATE TABLE IF NOT EXISTS tests(id TEXT PRIMARY KEY,name TEXT,unit TEXT,up INTEGER,rowid BIGSERIAL);
 ALTER TABLE tests ADD COLUMN IF NOT EXISTS archived BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE tests ADD COLUMN IF NOT EXISTS revision INTEGER NOT NULL DEFAULT 1;
 ALTER TABLE tests DROP CONSTRAINT IF EXISTS tests_name_key;
 CREATE UNIQUE INDEX IF NOT EXISTS active_test_name ON tests(lower(name)) WHERE NOT archived;
 DROP INDEX IF EXISTS test_lower_name;
+CREATE TABLE IF NOT EXISTS player_training(
+ id TEXT PRIMARY KEY,athlete TEXT NOT NULL REFERENCES athletes,kind TEXT NOT NULL,day TEXT NOT NULL,
+ payload JSONB NOT NULL,revision INTEGER NOT NULL DEFAULT 1,updated BIGINT NOT NULL,actor TEXT NOT NULL REFERENCES users,
+ removed BOOLEAN NOT NULL DEFAULT FALSE);
+CREATE INDEX IF NOT EXISTS player_training_period ON player_training(athlete,kind,day) WHERE NOT removed;
+CREATE UNIQUE INDEX IF NOT EXISTS player_week ON player_training(athlete,day) WHERE kind='session' AND NOT removed;
+CREATE UNIQUE INDEX IF NOT EXISTS player_goal_target ON player_training(athlete,day,(payload->>'test')) WHERE kind='goal' AND NOT removed;
 CREATE TABLE IF NOT EXISTS results(id TEXT PRIMARY KEY,athlete TEXT REFERENCES athletes,test TEXT REFERENCES tests,uid TEXT REFERENCES users,value DOUBLE PRECISION CHECK(value>0),time BIGINT,version INTEGER,received BIGINT);
 CREATE INDEX IF NOT EXISTS timeline ON results(athlete,time DESC);
 ALTER TABLE tests ADD COLUMN IF NOT EXISTS updated BIGINT;

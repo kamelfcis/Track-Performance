@@ -37,7 +37,7 @@ try{
  const data=await send({},'viewer/read',{viewer})
  assert.equal(data.logs.length,2)
  assert.equal(data.remaining<=300000,true)
- assert.deepEqual(Object.keys(data).sort(),['club','logs','name','number','photo','position','remaining'])
+ assert.deepEqual(Object.keys(data).sort(),['club','code','logs','name','number','photo','position','remaining'])
  await send(admin,path,{action:'revoke'})
  await send({},'viewer/read',{viewer},410)
  const expired=await create()

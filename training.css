@@ -1,0 +1,20 @@
+.playerCode{font:700 12px ui-monospace,monospace;color:var(--blue);margin-inline-end:6px}
+.performanceNav{display:grid;grid-template-columns:.72fr 1fr 1.3fr;background:var(--bg);padding:4px;border-radius:14px;margin-bottom:16px;gap:3px}
+.performanceNav button{font-size:12px;line-height:1.4;padding:9px 4px;border-radius:11px;color:var(--sub);white-space:normal;justify-content:center}
+.performanceNav button[aria-pressed=true]{background:var(--card);box-shadow:0 1px 5px #0002;color:var(--blue)}
+.training{display:grid;gap:14px}
+.training .period,.training .split{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.training .period button,.training .tools button{padding:9px;border-radius:10px;background:var(--bg);color:var(--blue)}
+.training .period input{width:100%;max-width:220px;min-width:0;text-align:center}
+.training .summaryPair{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.training .summaryPair div,.training .item,.training form{padding:14px;border-radius:14px;border:1px solid var(--line);display:grid;gap:9px;min-width:0;overflow-wrap:anywhere}
+.training .summaryPair strong{font-size:24px;color:#12ae88}
+.training .summaryPair div:last-child strong{color:#de9530}
+.training .summaryPair span,.training small{color:var(--sub);font-size:12px}
+.training .tools{display:flex;gap:6px}
+.training .tools button:last-child{color:#e45a63}
+.training .item p{white-space:pre-wrap}
+.training .item progress{width:100%;height:9px;accent-color:#12ae88}
+.training .primary{justify-content:center}
+.training select,.training input,.training textarea{min-width:0;width:100%}
+.training .period:dir(rtl) svg{transform:rotate(180deg)}

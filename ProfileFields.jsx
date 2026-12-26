@@ -31,14 +31,15 @@ export function ProfileFields({a,t,values:v,basic,today,age}){
  </>
 }
 const injuryFields=[['name','Injury name','اسم الإصابة'],['location','Injury location','مكان الإصابة'],['date','Date of injury','تاريخ الإصابة','date'],['time','Time of injury','وقت الإصابة','time'],['mechanism','Mechanism of injury','كيفية حدوث الإصابة','textarea'],['returnDate','Return to play date','تاريخ العودة للعب','date'],['pain','Current pain','ألم حالي','select']]
-export function Injuries({items=[],set,t,today}){
+export function Injuries({items=[],set,t,today,single=false,onEdit}){
  if(!set&&!items.length)return null
  return <><h2>{t('Injury History','سجل الإصابات')}</h2>
- {items.map((r,i)=><fieldset className="injury" key={i}><legend>{t('Injury','إصابة')} {i+1}</legend>
+ {items.map((r,i)=><fieldset className="injury" key={i}><legend>{t('Injury','إصابة')} {!single&&i+1}</legend>
  <div className="fields">{injuryFields.map(([k,en,ar,type])=>{
  const props={value:r[k]||'',onChange:e=>set(items.map((x,j)=>i===j?{...x,[k]:e.target.value}:x))}
  return set?<label key={k}>{t(en,ar)}{type==='select'?<select {...props}><option value="">—</option><option value="yes">{t('Yes','نعم')}</option><option value="no">{t('No','لا')}</option></select>:type==='textarea'?<textarea {...props} maxLength={1000}/>:<input {...props} type={type||'text'} required={k==='name'} maxLength={150} min={k==='returnDate'?r.date||'1900-01-01':undefined} max={k==='date'?today:undefined}/>}</label>:<div key={k}><small>{t(en,ar)}</small><div>{k==='pain'&&r[k]?r[k]==='yes'?t('Yes','نعم'):t('No','لا'):r[k]||'—'}</div></div>
  })}</div>
- {set&&<button className="danger" type="button" onClick={()=>set(items.filter((_,j)=>j!==i))}><Trash2 size={16}/>{t('Remove injury','إزالة الإصابة')}</button>}</fieldset>)}
- {set&&<button className="link" type="button" onClick={()=>set([...items,{}])}><Plus/>{t('Add injury','إضافة إصابة')}</button>}</>
+ {onEdit&&<button className="link" type="button" onClick={()=>onEdit(i)}>{t('Edit injury','تعديل الإصابة')}</button>}
+ {set&&!single&&<button className="danger" type="button" onClick={()=>set(items.filter((_,j)=>j!==i))}><Trash2 size={16}/>{t('Remove injury','إزالة الإصابة')}</button>}</fieldset>)}
+ {set&&!single&&<button className="link" type="button" onClick={()=>set([...items,{}])}><Plus/>{t('Add injury','إضافة إصابة')}</button>}</>
 }

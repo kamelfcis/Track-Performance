@@ -64,7 +64,7 @@ async function session(req,res,id,salt){
  check(await run('INSERT INTO sessions SELECT ?,id,?::bigint,?::bigint FROM users WHERE id=? AND enabled=1 AND salt=? AND pw IS NOT NULL',hash(raw),now+28800000,now,id,salt),401)
  res.cookie(cookie,raw,{...opts,maxAge:28800000})
  await audit(id,'login')
- const user=await one('SELECT id,name,email,phone,admin,can_add,can_edit,avatar FROM users WHERE id=? AND enabled=1',id)
+ const user=await one('SELECT id,name,email,phone,admin,can_add,can_edit,can_injuries,avatar FROM users WHERE id=? AND enabled=1',id)
  check(user,401)
  res.json({ok:true,state:await dashboard({...user,expires:now+28800000})})
 }
@@ -170,7 +170,7 @@ api.post('/viewer/read',async({body},res)=>{
 })
 api.use(async(req,res,next)=>{
  const s=sid(req),now=Date.now()
- req.user=await one('SELECT id,name,email,phone,admin,can_add,can_edit,avatar,expires FROM sessions JOIN users ON users.id=uid WHERE sid=? AND enabled=1 AND pw IS NOT NULL AND expires>? AND seen>?',s,now,now-1800000)
+ req.user=await one('SELECT id,name,email,phone,admin,can_add,can_edit,can_injuries,avatar,expires FROM sessions JOIN users ON users.id=uid WHERE sid=? AND enabled=1 AND pw IS NOT NULL AND expires>? AND seen>?',s,now,now-1800000)
  check(req.user,401)
  if(req.method!=='GET'){check(req.headers['x-user']===req.user.id,403);await run('UPDATE sessions SET seen=? WHERE sid=?',now,s)}
  next()
@@ -233,7 +233,7 @@ async function dashboard(u){
  }
  const logs=await all('SELECT r.id,r.athlete,r.test,r.value AS v,r.time,users.name AS "by" FROM results r JOIN users ON users.id=r.uid JOIN athletes a ON a.id=r.athlete WHERE NOT a.archived AND (?=1 OR a.coach=?) ORDER BY r.time DESC,r.received DESC',u.admin,u.id)
  for(const {athlete,...l} of logs)byId.get(athlete)?.logs.push(l)
- return {user:u,people,coaches:await all('SELECT id,name,email,enabled,can_add,can_edit,resetting,pw IS NOT NULL AS active,until FROM users WHERE admin=0 AND removed=0 AND (?=1 OR id=?) ORDER BY rowid',u.admin,u.id),tests:await all('SELECT * FROM tests ORDER BY rowid'),storage:!!r2}
+ return {user:u,people,coaches:await all('SELECT id,name,email,enabled,can_add,can_edit,can_injuries,resetting,pw IS NOT NULL AS active,until FROM users WHERE admin=0 AND removed=0 AND (?=1 OR id=?) ORDER BY rowid',u.admin,u.id),tests:await all('SELECT * FROM tests ORDER BY rowid'),storage:!!r2}
 }
 api.get('/state',async({user:u},res)=>res.json(await dashboard(u)))
 const accountLimit=rateLimit({windowMs:600000,limit:8,skipSuccessfulRequests:true,keyGenerator:req=>req.user.id,legacyHeaders:false})
@@ -392,8 +392,8 @@ api.get('/athletes/:id/history',async({user:u,params:{id},query},res)=>{
  FROM audit l LEFT JOIN users actor ON actor.id=l.actor
  LEFT JOIN results r ON l.event='result' AND r.id=l.target AND r.athlete=?
  LEFT JOIN tests t ON t.id=r.test
- WHERE l.seq < ? AND (r.id IS NOT NULL OR (l.target=? AND (l.event IN ('photo','athlete edit','athlete delete','athlete restore','share issued','share opened','share revoked') OR l.event LIKE 'assignment %' OR l.event LIKE 'created athlete %' OR l.event LIKE 'goal %' OR l.event LIKE 'session %' OR l.event LIKE 'report %')))
- ORDER BY l.seq DESC LIMIT 41`,id,before,id)
+ WHERE l.seq < ? AND (r.id IS NOT NULL OR (l.target=? AND ((?=1 AND l.event IN ('injury added','injury edited')) OR l.event IN ('photo','athlete edit','athlete delete','athlete restore','share issued','share opened','share revoked') OR l.event LIKE 'assignment %' OR l.event LIKE 'created athlete %' OR l.event LIKE 'goal %' OR l.event LIKE 'session %' OR l.event LIKE 'report %')))
+ ORDER BY l.seq DESC LIMIT 41`,id,before,id,+(!!u.admin||!!a.medical))
  const more=rows.length>40
  if(more)rows.pop()
  if(!u.admin&&!a.medical)for(const row of rows)row.changed=row.changed?.split(',').filter(k=>k!=='medical').join(',')
@@ -406,14 +406,41 @@ api.get('/photo/:id',async({user:u,params},res)=>{
  await access(u,params.id)
  res.type('jpeg').send(Buffer.from(bytes))
 })
-function fields(b,admin,previous){
- const text=(key,max=100)=>str(b[key]??'',max,0)
  const date=(s,future=false)=>{
  if(!s)return ''
  const d=new Date(s+'T00:00:00Z')
  check(/^\d{4}-\d{2}-\d{2}$/.test(s)&&d>=new Date('1900-01-01')&&(future||d<=new Date())&&d.toISOString().startsWith(s))
  return s
  }
+function injuryFields(r){
+ check(r&&typeof r==='object')
+ const when=date(str(r.date??'',10,0)),returnDate=date(str(r.returnDate??'',10,0),true),time=str(r.time??'',5,0),pain=r.pain??''
+ check(!returnDate||!when||returnDate>=when)
+ check(!time||/^([01]\d|2[0-3]):[0-5]\d$/.test(time))
+ check(['','yes','no'].includes(pain))
+ return {date:when,returnDate,time,pain,name:str(r.name,150),location:str(r.location??'',150,0),mechanism:str(r.mechanism??'',1000,0)}
+}
+api.post('/athletes/:id/injuries',async({user:u,params:{id},body:b},res)=>res.json(await transaction(async()=>{
+ if(!u.admin)check(await one('SELECT id FROM users WHERE id=? AND enabled=1 AND removed=0 AND can_injuries=1 FOR UPDATE',u.id),403)
+ const a=await access(u,id,true)
+ check(u.admin||a.medical,403)
+ check(b&&['add','edit'].includes(b.action)&&Object.keys(b).every(k=>['action','version','revision','index','injury'].includes(k)),403)
+ check(b.version===a.version&&b.revision===a.revision,409)
+ const injuries=[...(a.health?.injuries||[])]
+ const record=injuryFields(b.injury)
+ if(b.action==='add'){
+ check(injuries.length<150)
+ injuries.push(record)
+ }else{
+ check(Number.isInteger(b.index)&&b.index>=0&&b.index<injuries.length)
+ injuries[b.index]=record
+ }
+ await run('UPDATE athletes SET health=?,revision=revision+1 WHERE id=?',JSON.stringify({...a.health,injuries}),id)
+ await audit(u.id,b.action==='add'?'injury added':'injury edited',id,a.name)
+ return {ok:true}
+})))
+function fields(b,admin,previous){
+ const text=(key,max=100)=>str(b[key]??'',max,0)
  const measure=k=>{const s=text(k,8);check(!s||(/^\d+(\.\d+)?$/.test(s)&&+s>0&&+s<=500));return s}
  const bio={dob:date(text('dob')),position:text('position'),foot:text('foot'),height:measure('height'),weight:measure('weight'),phone:text('phone',40),emergency:text('emergency',180),nationality:text('nationality'),number:text('number',8),email:text('email',254)}
  for(const key of ['state','city','secondaryPosition','gender','level','foot','previousClubs','trainingAge','secondPhone','observation','footballObservation','subscriptionStart']){
@@ -435,14 +462,7 @@ function fields(b,admin,previous){
  for(const k of ['allergies','conditions','medications'])health[k]=text(k,1500)
  const injuries=b.injuries??previous?.health?.injuries??[]
  check(Array.isArray(injuries)&&injuries.length<=150)
- health.injuries=injuries.map(r=>{
- check(r&&typeof r==='object')
- const when=date(str(r.date??'',10,0)),returnDate=date(str(r.returnDate??'',10,0),true),time=str(r.time??'',5,0),pain=r.pain??''
- check(!returnDate||!when||returnDate>=when)
- check(!time||/^([01]\d|2[0-3]):[0-5]\d$/.test(time))
- check(['','yes','no'].includes(pain))
- return {date:when,returnDate,time,pain,name:str(r.name,150),location:str(r.location??'',150,0),mechanism:str(r.mechanism??'',1000,0)}
- })
+ health.injuries=injuries.map(injuryFields)
  const history=b.history??[]
  check(Array.isArray(history)&&history.length<=150)
  health.history=history.map(item=>{check(item?.date);return {date:date(str(item.date,10)),description:str(item.description,1500)}}).sort((a,b)=>b.date.localeCompare(a.date))
@@ -607,6 +627,9 @@ api.post('/coaches/:id',async({body:b,user:u,params:{id}},res)=>res.json(await t
  await run('UPDATE users SET invite=?,until=? WHERE id=?',...i.args,id)
  }
  }
+ }else if(b.action==='injuryPermission'){
+ check(typeof b.allow==='boolean')
+ await run('UPDATE users SET can_injuries=? WHERE id=?',+b.allow,id)
  }else if(b.action==='editPermission'){
  check(typeof b.allow==='boolean')
  await run('UPDATE users SET can_edit=? WHERE id=?',+b.allow,id)
@@ -627,7 +650,7 @@ api.post('/coaches/:id',async({body:b,user:u,params:{id}},res)=>res.json(await t
  await run('DELETE FROM sessions WHERE uid=?',id)
  await run('UPDATE athletes SET version=version+1 WHERE coach=?',id)
  }
- await audit(u.id,b.action==='editPermission'?'can_edit='+b.allow:b.action==='permission'?'can_add='+b.allow:b.action||(b.enabled?'enable':'disable'),id,b.action==='edit'&&c.name!==b.name?c.name+' → '+str(b.name):c.name)
+ await audit(u.id,b.action==='injuryPermission'?'can_injuries='+b.allow:b.action==='editPermission'?'can_edit='+b.allow:b.action==='permission'?'can_add='+b.allow:b.action||(b.enabled?'enable':'disable'),id,b.action==='edit'&&c.name!==b.name?c.name+' → '+str(b.name):c.name)
  return {link}
 })))
 function testData(b){

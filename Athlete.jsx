@@ -155,7 +155,7 @@ export function Athlete({report,a,data,t,avatar,ts,date,chart,result,admin,offli
  <h2>{t('Football Information','البيانات الكروية')}</h2>
  {info([...basic.slice(3,5),extra[6],...basic.slice(5,9),...extra.slice(7)],{...a,...bio})}</>}
  {tab===2&&<PlayerHistory key={a.id} id={a.id} t={t} date={date}/>}
- {tab===1&&health&&<><h2>{t('Medical history','التاريخ الطبي')}</h2>{info(medical,{...health,note:a.note})}<Injuries items={health.injuries} t={t}/><h2>{t('Medical timeline','السجل الطبي')}</h2>{!health.history?.length&&<p>{t('No events recorded','لا توجد أحداث مسجلة')}</p>}{health.history?.map((h,i)=><div className="eventrow" key={i}><small>{h.date}</small>{h.description}</div>)}</>}
+ {tab===1&&health&&<><h2>{t('Medical history','التاريخ الطبي')}</h2>{info(medical,{...health,note:a.note})}{!admin&&!!data.user.can_injuries?<CoachInjuries key={a.id+a.revision} {...{a,t,busy,task}} uid={data.user.id}/>:<Injuries items={health.injuries} t={t}/>}<h2>{t('Medical timeline','السجل الطبي')}</h2>{!health.history?.length&&<p>{t('No events recorded','لا توجد أحداث مسجلة')}</p>}{health.history?.map((h,i)=><div className="eventrow" key={i}><small>{h.date}</small>{h.description}</div>)}</>}
  </>}
  </div>
  </>
@@ -168,6 +168,8 @@ export function Archive({items,data,t,task,busy,close}){
 function PlayerHistory({id,t,date}){
  const [rows,setRows]=useState([]),[more,setMore]=useState(false),[phase,setPhase]=useState('loading')
  const events={
+ 'injury added':['Injury added','إضافة إصابة'],'injury edited':['Injury updated','تعديل إصابة'],
+
  'goal added':['Goal added','إضافة هدف'],'goal edited':['Goal updated','تعديل هدف'],'goal removed':['Goal removed','حذف هدف'],
  'session added':['Training week recorded','تسجيل أسبوع تدريب'],'session edited':['Training week updated','تعديل أسبوع تدريب'],'session removed':['Training week removed','حذف أسبوع تدريب'],
  created:['Player added','إضافة اللاعب'],assignment:['Assignment or access changed','تغيير المدرب أو الصلاحيات'],
@@ -194,4 +196,25 @@ function PlayerHistory({id,t,date}){
  </li>)}</ol>
  {phase==='loading'?<p role="status">{t('Loading…','جاري التحميل…')}</p>:phase==='error'?<button onClick={load}>{t('Retry loading history','إعادة تحميل السجل')}</button>:more?<button onClick={load}>{t('Show older activity','عرض نشاط أقدم')}</button>:!rows.length&&<p>{t('No activity yet','لا يوجد نشاط بعد')}</p>}
  </section>
+}
+
+function CoachInjuries({a,t,busy,task,uid}){
+ const [draft,setDraft]=useState(null)
+ const rows=a.health.injuries||[]
+ function submit(e){
+ e.preventDefault()
+ task(async()=>{
+ await api('athletes/'+a.id+'/injuries',{version:a.version,revision:a.revision,index:draft.index,action:draft.index==null?'add':'edit',injury:draft.item},uid)
+ setDraft(null)
+ })
+ }
+ if(!draft)return <div className="coachInjuries">
+ <Injuries items={rows} t={t} onEdit={index=>setDraft({index,item:rows[index]})}/>
+ <button className="primary" disabled={busy} onClick={()=>setDraft({item:{}})}><Plus/>{t('Add injury','إضافة إصابة')}</button>
+ </div>
+ return <form className="athform coachInjuries" onSubmit={submit}>
+ <Injuries single items={[draft.item]} t={t} today={new Date().toISOString().slice(0,10)} set={items=>setDraft({...draft,item:items[0]})}/>
+ <div className="line"><button disabled={busy} type="button" onClick={()=>setDraft(null)}>{t('Cancel','إلغاء')}</button>
+ <button type="submit" className="primary" disabled={busy}>{t('Save injury','حفظ الإصابة')}</button></div>
+ </form>
 }

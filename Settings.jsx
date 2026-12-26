@@ -47,6 +47,8 @@ const actions={
  invite:['Invited coach','دعوة مدرب'],reinvite:['Replaced invitation','تجديد دعوة'],enable:['Enabled coach','تفعيل مدرب'],disable:['Disabled coach','إيقاف مدرب'],edit:['Edited coach','تعديل بيانات مدرب'],delete:['Deleted coach','حذف مدرب'],
  'goal added':['Goal added','إضافة هدف'],'goal edited':['Goal updated','تعديل هدف'],'goal removed':['Goal removed','حذف هدف'],
  'session added':['Training week recorded','تسجيل أسبوع تدريب'],'session edited':['Training week updated','تعديل أسبوع تدريب'],'session removed':['Training week removed','حذف أسبوع تدريب'],
+ 'injury added':['Injury added','إضافة إصابة'],'injury edited':['Injury updated','تعديل إصابة'],
+ 'can_injuries=true':['Allowed injury updates','السماح بتعديل الإصابات'],'can_injuries=false':['Blocked injury updates','إيقاف تعديل الإصابات'],
  'can_edit=true':['Allowed player edits','السماح بتعديل اللاعبين'],'can_edit=false':['Blocked player edits','منع تعديل اللاعبين'],
  'can_add=true':['Allowed player creation','السماح بإضافة لاعبين'],'can_add=false':['Blocked player creation','منع إضافة لاعبين'],
  'athlete edit':['Edited player','تعديل لاعب'],'athlete delete':['Archived player','حذف لاعب'],'athlete restore':['Restored player','استرجاع لاعب'],

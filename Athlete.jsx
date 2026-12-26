@@ -7,7 +7,7 @@ import {countryName,positionName,normalizePhone} from './player-data.mjs'
 import {ask,notifyUser} from './feedback.jsx'
 import {Share} from './Share.jsx'
 import React,{useState} from 'react'
-import {Camera,Pencil,Trash2,ArrowLeftRight,Plus,HeartPulse,Timer,Zap,Shuffle,ArrowLeft,X,RotateCcw} from 'lucide-react'
+import {ChevronDown,Camera,Pencil,Trash2,ArrowLeftRight,Plus,HeartPulse,Timer,Zap,Shuffle,ArrowLeft,X,RotateCcw} from 'lucide-react'
 import {api,upload} from './auth.jsx'
 import './athlete.css'
 
@@ -27,7 +27,7 @@ function Portrait({a,avatar}){
  const [broken,fail]=useState(false)
  return broken?avatar(a.name,a.i||0):<img className="portrait" src={'/api/photo/'+a.id+'?v='+a.portrait} alt={a.name} loading="lazy" onError={()=>fail(true)}/>
 }
-export function AthleteForm({a,admin,t,data,task,busy,close,target}){
+export function AthleteForm({startInjury,a,admin,t,data,task,busy,close,target}){
  const [photo,setPhoto]=useState(''),[pending,setPending]=useState(false)
  const [injuries,updateInjuries]=useState(a?.health?.injuries||[])
  const [records,setRecords]=useState(a?.health?.history||[])
@@ -58,6 +58,7 @@ export function AthleteForm({a,admin,t,data,task,busy,close,target}){
  close()
  })
  }
+ React.useEffect(()=>{if(startInjury){document.querySelector('.athform .injuryStart>button.link')?.click();requestAnimationFrame(()=>document.querySelector('.injuryStart fieldset:last-of-type input')?.focus())}},[])
  return <form className="athform" onSubmit={submit}>
  {a?.photo&&<div className="uploadBox"><img style={{width:72,height:72,borderRadius:'50%',objectFit:'cover'}} src={'/api/photo/'+a.id+'?v='+a.portrait} alt={t('Player photo','صورة اللاعب')}/><b>{a.name}</b></div>}
  {!a&&data.storage&&<PlayerPhoto {...{photo,setPhoto,t,busy,pending,setPending}}/>}
@@ -70,7 +71,7 @@ export function AthleteForm({a,admin,t,data,task,busy,close,target}){
  <ProfileFields {...{a,t,values,basic,today,age}}/>
  {admin&&!a&&<><label>{t('Coach','المدرب')}<select name="coach" value={owner} onChange={e=>assign(e.target.value)}><option value="">{t('Unassigned','بدون مدرب')}</option>{data.coaches.filter(c=>c.enabled).map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>{owner&&<label><input type="checkbox" name="medical"/> {t('Allow coach to view medical history','السماح للمدرب بقراءة التاريخ الطبي')}</label>}</>}
  {admin&&<><h2>{t('Medical history','التاريخ الطبي')}</h2><div className="fields">{medical.map(([k,en,ar])=><label key={k}>{t(en,ar)}<textarea name={k} maxLength={k==='note'?3000:1500} defaultValue={values[k]||''}/></label>)}</div>
- <Injuries items={injuries} set={updateInjuries} {...{t,today}}/>
+ <div className="injuryStart"><Injuries items={injuries} set={updateInjuries} {...{t,today}}/></div>
  {records.map((record,i)=><div className="eventedit" key={i}>
  <input aria-label="Event date" type="date" min="1900-01-01" max={today} required value={record.date} onChange={e=>setRecords(records.map((v,j)=>j===i?{...v,date:e.target.value}:v))}/>
  <textarea required aria-label="Event details" maxLength={1500} placeholder={t('Injury, treatment or recovery notes','تفاصيل الإصابة أو العلاج أو التعافي')} value={record.description} onChange={e=>setRecords(records.map((v,j)=>j===i?{...v,description:e.target.value}:v))}/>
@@ -79,7 +80,7 @@ export function AthleteForm({a,admin,t,data,task,busy,close,target}){
  <button type="submit" className="primary" disabled={busy||pending}>{pending?t('Preparing photo…','جارٍ تجهيز الصورة…'):busy?t('Saving…','جارٍ الحفظ…'):t('Save','حفظ')}</button>
  </form>
 }
-export function Performance({a,t,ts,date,log,chart}){
+export function Performance({a,t,ts,date,log,chart,remove,correct,busy,editor}){
  const [idx,select]=useState(a.logs[0]?.j??ts.findIndex(x=>!x[3])),[range,filter]=useState(0),[chosen,pick]=useState(null)
  const current=ts[idx]&&(!ts[idx][3]||a.logs.some(l=>l.j===idx))?idx:ts.findIndex(x=>!x[3])
  if(current<0)return <p>{t('No active tests','لا توجد اختبارات متاحة')}</p>
@@ -107,15 +108,28 @@ export function Performance({a,t,ts,date,log,chart}){
  {coords.map(([x,y],i)=><circle key={i} cx={x} cy={y} r={points[i]===active?6:3.5} stroke="var(--card)" strokeWidth="2" fill="currentColor" onClick={()=>pick(points[i].id)}><title>{date(points[i].time)+' · '+points[i].v+' '+unit}</title></circle>)}</svg>
  <div className="axis" dir="ltr"><small>{date(start)}</small><small>{date(rows[0].time)}</small></div></>:<p>{t('Two results are needed to show a trend.','محتاج نتيجتين لعرض تطور الأداء.')}</p>}
  <div className="line"><small>{t('Change since first result in range','التغير من أول نتيجة في الفترة')} · {up?t('Higher is better','الأعلى أفضل'):t('Lower is better','الأقل أفضل')}</small>{log&&!archived&&<button className="primary" onClick={()=>log(a.i,current)}><Plus/>{t('Log result','سجّل نتيجة')}</button>}</div>
- {rows.map((l,k)=><button key={l.id||k} className={'record '+(l===active?'selected':'')} onClick={()=>pick(l.id)}><span>{date(l.time)} · {new Date(l.time).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}<small>{l.by}</small></span><b>{l.v} {unit}</b></button>)}
+ {rows.map((l,k)=><React.Fragment key={l.id||k}><div className="resultLine"><button className={'record '+(l===active?'selected':'')} onClick={()=>pick(l.id)}><span>{date(l.time)} · {new Date(l.time).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}<small>{l.by}</small></span><b>{l.v} {unit}</b></button>{correct&&<button type="button" className="editResult" disabled={busy} aria-label={t('Edit result','تعديل النتيجة')+' '+l.v+' '+unit} onClick={()=>correct(l,unit)}><Pencil size={17}/></button>}{remove&&<button type="button" disabled={busy} className="danger removeResult" aria-label={t('Delete result','حذف النتيجة')+' '+l.v+' '+unit} onClick={()=>remove(l,unit)}><Trash2 size={17}/></button>}</div>{editor?.(l)}</React.Fragment>)}
  </div></div>
 }
-export function Athlete({report,a,data,t,avatar,ts,date,chart,result,admin,offline,task,busy,edit,transfer,close}){
+export function Athlete({options,intent,leave,report,a,data,t,avatar,ts,date,chart,result,admin,offline,task,busy,edit,transfer,close}){
  const [entry,openEntry]=useState(null)
  React.useEffect(()=>{if(!a.active)openEntry(null)},[a.active])
  function log(_,j=data.tests.findIndex(x=>!x.archived)){
  if(j<0)return notifyUser(t('No active test available','لا يوجد اختبار متاح'))
  openEntry(data.tests[j].id)
+ }
+ const [draftResult,correct]=useState(null),[deleted,showDeleted]=useState(null)
+ async function changeResult(row,action,v){
+ await api('results/'+row.id+'/'+action,{athlete:a.id,version:a.version,revision:row.revision,v},data.user.id)
+ resetShare(n=>n+1)
+ correct(null)
+ if(action==='restore')showDeleted(items=>items?.filter(x=>x.id!==row.id)??null)
+ else showDeleted(null)
+ }
+ async function removeResult(row,unit){
+ const label=a.name+' · '+ts[row.j][0]+' · '+row.v+' '+unit+' · '+date(row.time)
+ if(await ask(t('Delete this result? ','حذف النتيجة دي؟ ')+label))
+ task(()=>changeResult(row,'delete'))
  }
  function record(e){
  e.preventDefault()
@@ -125,11 +139,18 @@ export function Athlete({report,a,data,t,avatar,ts,date,chart,result,admin,offli
  openEntry(null)
  })
  }
- const [tab,set]=useState(0),[section,choose]=useState(0)
+ const [tab,set]=useState(intent==="body"?3:intent==="injury"?1:0),[section,choose]=useState(0)
  const coach=data.coaches[a.c],bio={...a.bio,nationality:countryName(a.bio?.nationality,t('en','ar')),secondaryPosition:positionName(a.bio?.secondaryPosition,t('en','ar')),position:positionName(a.bio?.position,t('en','ar'))},health=a.health
  const actions=!!(admin||data.user.can_edit)&&!offline
  const [linkKey,resetShare]=useState(0)
  const tabs=[t('Performance','الأداء'),t('Details','البيانات'),t('Activity history','سجل النشاط'),...(health?[t('Nutrition','التغذية')]:[])]
+ React.useEffect(()=>{
+ if(intent?.startsWith('log'))log()
+ if(intent==='injury'){
+ const btn=document.querySelector('.coachInjuries>.primary')
+ if(btn){btn.closest('details').open=true;btn.click();requestAnimationFrame(()=>document.querySelector('.coachInjuries input')?.focus())}
+ }
+ },[intent])
  function photo(e){const file=e.target.files[0];if(file)task(()=>upload(file,a.id,data.user.id));e.target.value=''}
  const info=(fields,values)=><dl className="facts">{fields.map(([k,en,ar])=><div key={k}><dt>{t(en,ar)}</dt><dd>{displayValue(k,values[k],t)||'—'}</dd></div>)}</dl>
  return <>
@@ -140,25 +161,45 @@ export function Athlete({report,a,data,t,avatar,ts,date,chart,result,admin,offli
  <h2>{t('Log result','سجّل نتيجة')} · {a.name}</h2>
  <select aria-label={t('Test','الاختبار')} name="test" defaultValue={entry} required>{data.tests.filter(x=>!x.archived).map(x=><option key={x.id} value={x.id}>{x.name} ({x.unit})</option>)}</select>
  <input autoFocus required type="number" inputMode="decimal" min="0.001" step="any" name="value" placeholder={t('Result','النتيجة')}/>
- <div><button type="button" disabled={busy} onClick={()=>openEntry(null)}>{t('Cancel','إلغاء')}</button><button className="primary" disabled={busy}>{t('Save','حفظ')}</button></div>
+ <div><button type="button" disabled={busy} onClick={()=>leave(()=>openEntry(null))}>{t('Cancel','إلغاء')}</button><button className="primary" disabled={busy}>{t('Save','حفظ')}</button></div>
  </form>}
  <div hidden={entry!==null}>
+ <div className={options?"profileTools expanded":"profileTools"}>
  {!offline&&<Share key={a.id+a.revision+'-'+linkKey} a={a} t={t} uid={data.user.id} log={a.active?log:null} report={report}/>}
  {actions&&<div className="actions"><button disabled={busy} onClick={edit}><Pencil/>{t('Edit profile','تعديل الملف')}</button>{admin&&<><button disabled={busy} onClick={transfer}><ArrowLeftRight/>{t('Transfer & access','النقل والصلاحيات')}</button><button disabled={busy} className="danger" onClick={async()=>{if(await ask(t('Delete '+a.name+'? The profile and results will move to Deleted players.','حذف '+a.name+'؟ هتقدر تسترجع الملف والنتائج من اللاعبين المحذوفين.')))task(async()=>{await api('athletes/'+a.id,{action:'delete',version:a.version,revision:a.revision},data.user.id);close()})}}><Trash2/>{t('Delete','حذف')}</button></>}</div>}
+ </div>
  {!offline&&<div className="vitals">{[[t('Age','العمر'),age(bio.dob)],[t('Height · cm','الطول · سم'),bio.height],[t('Weight · kg','الوزن · كجم'),bio.weight],[t('Results','النتائج'),a.logs.length]].map(([label,v])=><div key={label}>{label}<strong>{v===''||v==null?'—':v}</strong></div>)}</div>}
  {offline?a.active&&<button className="primary mt-3" onClick={()=>log(a.i)}><Plus/>{t('Log result','سجّل نتيجة')}</button>:<>
- <div className="athnav">{tabs.map((label,i)=><button key={i} aria-pressed={i===tab} onClick={()=>set(i)}>{label}</button>)}</div>
+ <div className="athnav">{tabs.map((label,i)=><button key={i} aria-pressed={i===tab} onClick={()=>i!==tab&&leave(()=>set(i))}>{label}</button>)}</div>
  {tab===0&&<>
- <div className="performanceNav">{[t('Tests','الاختبارات'),t('Monthly Goals','الأهداف الشهرية'),t('Weekly Training Log','سجل التدريب الأسبوعي')].map((label,i)=><button key={i} aria-pressed={section===i} onClick={()=>choose(i)}>{label}</button>)}</div>
- {section===0?<Performance {...{a,t,ts,date,log:a.active?log:null,chart}}/>:<Training key={a.id+'-'+section} {...{a,t,data,date}} weekly={section===2}/>}
+ <div className="performanceNav">{[t('Tests','الاختبارات'),t('Monthly Goals','الأهداف الشهرية'),t('Weekly Training Log','سجل التدريب الأسبوعي')].map((label,i)=><button key={i} aria-pressed={section===i} onClick={()=>i!==section&&leave(()=>choose(i))}>{label}</button>)}</div>
+ {admin&&section===0&&<div className="resultTools">
+ <button type="button" className="link" disabled={busy} aria-expanded={deleted!==null} onClick={async()=>{
+ if(deleted)return showDeleted(null)
+ try{showDeleted(await api('athletes/'+a.id+'/deleted-results'))}catch{notifyUser(t('Could not load results','تعذّر تحميل النتائج'))}
+ }}><RotateCcw size={16}/>{t('Deleted results','النتائج المحذوفة')}</button>
+ {deleted&&<div className="deletedResults">{!deleted.length&&<p>{t('No deleted results','لا توجد نتائج محذوفة')}</p>}
+ {deleted.map(row=><div className="line" key={row.id}><span>{row.name} · {row.v} {row.unit}<small>{date(row.time)}</small></span>
+ <button disabled={busy} onClick={async()=>{if(await ask(t('Restore this result? ','استرجاع النتيجة دي؟ ')+row.name+' · '+row.v+' '+row.unit))task(()=>changeResult(row,'restore'))}}>{t('Restore','استرجاع')}</button></div>)}</div>}
+ </div>}
+ {section===0?<Performance editor={l=>admin&&draftResult?.id===l.id&&<form className="correctResult" onSubmit={e=>{
+ e.preventDefault()
+ const v=Number(e.currentTarget.elements.corrected.value)
+ if(v!==draftResult.v)task(()=>changeResult(draftResult,'edit',v))
+ else correct(null)
+ }}>
+ <label>{t('Correct result','تعديل النتيجة')} · {draftResult.v} {draftResult.unit}
+ <input name="corrected" type="number" inputMode="decimal" step="any" min="0.000000001" max="10000000" required autoFocus defaultValue={draftResult.v}/></label>
+ <button className="primary" disabled={busy}>{t('Save','حفظ')}</button><button type="button" disabled={busy} onClick={()=>leave(()=>correct(null))}>{t('Cancel','إلغاء')}</button>
+ </form>} correct={admin&&!offline?(row,unit)=>correct({...row,unit}):null} remove={admin&&!offline?removeResult:null} busy={busy} {...{a,t,ts,date,log:a.active?log:null,chart}}/>:<Training key={a.id+'-'+section} {...{a,t,data,date}} weekly={section===2}/>}
  </>}
- {tab===1&&<><h2>{t('Personal Information','البيانات الشخصية والتواصل')}</h2>
+ {tab===1&&<><DetailSection title={t('Personal Information','البيانات الشخصية والتواصل')}>
  {info([['code','Player ID','رقم اللاعب'],basic[0],basic[1],['age','Age','العمر'],extra[0],basic[2],...basic.slice(9,11),...extra.slice(1,6),basic[11]],{...a,...bio,age:age(bio.dob)})}
- <h2>{t('Football Information','البيانات الكروية')}</h2>
- {info([...basic.slice(3,5),extra[6],...basic.slice(5,9),...extra.slice(7)],{...a,...bio})}</>}
+ </DetailSection><DetailSection title={t('Football Information','البيانات الكروية')}>
+ {info([...basic.slice(3,5),extra[6],...basic.slice(5,9),...extra.slice(7)],{...a,...bio})}</DetailSection></>}
  {tab===3&&health&&<Nutrition key={a.id+a.version} a={a} uid={data.user.id} t={t} storage={data.storage} onPlanChange={()=>resetShare(n=>n+1)}/>}
  {tab===2&&<PlayerHistory key={a.id} id={a.id} t={t} date={date}/>}
- {tab===1&&health&&<><h2>{t('Medical history','التاريخ الطبي')}</h2>{info(medical,{...health,note:a.note})}{!admin&&!!data.user.can_injuries?<CoachInjuries key={a.id+a.revision} {...{a,t,busy,task}} uid={data.user.id}/>:<Injuries items={health.injuries} t={t}/>}<h2>{t('Medical timeline','السجل الطبي')}</h2>{!health.history?.length&&<p>{t('No events recorded','لا توجد أحداث مسجلة')}</p>}{health.history?.map((h,i)=><div className="eventrow" key={i}><small>{h.date}</small>{h.description}</div>)}</>}
+ {tab===1&&health&&<><DetailSection title={t('Medical history','التاريخ الطبي')}>{info(medical,{...health,note:a.note})}</DetailSection><DetailSection title={t('Injury History','سجل الإصابات')}>{!health.injuries?.length&&<p>{t('No injuries recorded','لا توجد إصابات مسجلة')}</p>}{!admin&&!!data.user.can_injuries?<CoachInjuries key={a.id+a.revision} {...{a,t,busy,task}} uid={data.user.id}/>:<Injuries heading={false} items={health.injuries} t={t}/>}</DetailSection><DetailSection title={t('Medical timeline','السجل الطبي')}>{!health.history?.length&&<p>{t('No events recorded','لا توجد أحداث مسجلة')}</p>}{health.history?.map((h,i)=><div className="eventrow" key={i}><small>{h.date}</small>{h.description}</div>)}</DetailSection></>}
  </>}
  </div>
  </>
@@ -167,6 +208,13 @@ export function Archive({items,data,t,task,busy,close}){
  return <>{!items.length&&<p>{t('No deleted players','لا يوجد لاعبون محذوفون')}</p>}{items.map(a=><form className="restore" key={a.id} onSubmit={e=>{e.preventDefault();const coach=new FormData(e.currentTarget).get('coach');task(async()=>{await api('athletes/'+a.id,{action:'restore',version:a.version,coach},data.user.id);close()})}}><b>{a.name} · {a.club}</b><select name="coach" defaultValue=""><option value="">{t('Unassigned','بدون مدرب')}</option>{data.coaches.filter(c=>c.enabled).map(c=><option value={c.id} key={c.id}>{c.name}</option>)}</select><button className="primary" disabled={busy}><RotateCcw/>{t('Restore without medical access','استرجاع بدون صلاحية طبية')}</button></form>)}</>
 }
 
+
+function DetailSection({title,children}){
+ return <details className="playerSection">
+ <summary><span>{title}</span><ChevronDown size={20} aria-hidden="true"/></summary>
+ <div className="playerSectionBody">{children}</div>
+ </details>
+}
 
 function PlayerHistory({id,t,date}){
  const [rows,setRows]=useState([]),[more,setMore]=useState(false),[phase,setPhase]=useState('loading')
@@ -180,7 +228,7 @@ function PlayerHistory({id,t,date}){
  created:['Player added','إضافة اللاعب'],assignment:['Assignment or access changed','تغيير المدرب أو الصلاحيات'],
  'athlete edit':['Profile updated','تعديل البيانات'],'athlete delete':['Player archived','أرشفة اللاعب'],
  'athlete restore':['Player restored','استرجاع اللاعب'],photo:['Photo updated','تحديث الصورة'],
- result:['Result recorded','تسجيل نتيجة'],'share issued':['Link created','إنشاء رابط مشاهدة'],
+ 'result deleted':['Result deleted','حذف نتيجة'],'result edited':['Result corrected','تعديل نتيجة'],'result restored':['Result restored','استرجاع نتيجة'],result:['Result recorded','تسجيل نتيجة'],'share issued':['Link created','إنشاء رابط مشاهدة'],
  'share opened':['Link opened','فتح رابط المشاهدة'],'share revoked':['Link revoked','إلغاء رابط المشاهدة']
  }
  const fields=Object.fromEntries([...basic,...extra,['active','Player status','حالة اللاعب'],['medical','Medical history','التاريخ الطبي']].map(([k,en,ar])=>[k,t(en,ar)]))
@@ -195,6 +243,7 @@ function PlayerHistory({id,t,date}){
  React.useEffect(()=>{load()},[id])
  return <section className="playerHistory"><ol>{rows.map(r=><li key={r.cursor}>
  <b>{t(...(events[r.event]||['PDF report generated','إصدار تقرير PDF']))}</b>
+ {r.detail&&<span dir="auto">{r.detail}</span>}
  {r.test&&<span>{r.test} · {r.value} {r.unit}</span>}
  {r.changed&&<span>{r.changed.split(',').map(k=>fields[k]).filter(Boolean).join(' · ')}</span>}
  <small>{r.who||'—'} · {date(Number(r.time))} · {new Date(Number(r.time)).toLocaleTimeString(t('en-GB','ar-EG'),{hour:'2-digit',minute:'2-digit'})}</small>
@@ -214,11 +263,11 @@ function CoachInjuries({a,t,busy,task,uid}){
  })
  }
  if(!draft)return <div className="coachInjuries">
- <Injuries items={rows} t={t} onEdit={index=>setDraft({index,item:rows[index]})}/>
+ <Injuries heading={false} items={rows} t={t} onEdit={index=>setDraft({index,item:rows[index]})}/>
  <button className="primary" disabled={busy} onClick={()=>setDraft({item:{}})}><Plus/>{t('Add injury','إضافة إصابة')}</button>
  </div>
  return <form className="athform coachInjuries" onSubmit={submit}>
- <Injuries single items={[draft.item]} t={t} today={new Date().toISOString().slice(0,10)} set={items=>setDraft({...draft,item:items[0]})}/>
+ <Injuries heading={false} single items={[draft.item]} t={t} today={new Date().toISOString().slice(0,10)} set={items=>setDraft({...draft,item:items[0]})}/>
  <div className="line"><button disabled={busy} type="button" onClick={()=>setDraft(null)}>{t('Cancel','إلغاء')}</button>
  <button type="submit" className="primary" disabled={busy}>{t('Save injury','حفظ الإصابة')}</button></div>
  </form>

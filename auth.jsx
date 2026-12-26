@@ -6,7 +6,7 @@ import {Mail,LockKeyhole,Eye,EyeOff,LoaderCircle,ArrowRight,Languages} from 'luc
 export async function api(path,data,uid){
  const photo=data instanceof Blob
  const r=await request('/api/'+path,{method:data?'POST':'GET',cache:'no-store',headers:{'X-AA':'1','X-User':uid||'','Content-Type':photo?'image/jpeg':'application/json'},body:data?(photo?data:JSON.stringify(data)):undefined})
- if(!r.ok)throw Object.assign(Error(),{status:r.status})
+ if(!r.ok)throw Object.assign(Error(),{status:r.status,field:path==='login'?(await r.json().catch(()=>({}))).field:undefined})
  return r.json()
 }
 export async function compressPhoto(file){
@@ -35,12 +35,30 @@ function Login({ready}){
  useEffect(()=>{document.documentElement.dir=ar?'rtl':'ltr';document.documentElement.lang=localStorage.lang=ar?'ar':'en'},[ar])
  useEffect(()=>{if(invite)api('setup',{token:invite}).then(F).catch(()=>E(t('Invitation unavailable. Reopen a valid link.','الدعوة غير متاحة. افتح رابطًا صالحًا.')))},[])
  async function submit(e){
- e.preventDefault();if(busy)return;B(true);E('')
+ e.preventDefault();if(busy)return
+ const form=e.currentTarget
+ const warn=async(field,message)=>{
+ E(message)
+ form.elements[field]?.setAttribute('aria-invalid','true')
+ await notifyUser(message)
+ form.elements[field]?.focus()
+ }
+ const mail=form.elements.email
+ if(!mail.value.trim())return warn('email',t('Enter your email address.','اكتب البريد الإلكتروني.'))
+ if(!mail.validity.valid||!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail.value))return warn('email',t('Use an email like coach@example.com.','اكتب بريد إلكتروني صحيح زي coach@example.com'))
+ if(!form.elements.password.value)return warn('password',t('Enter your password.','اكتب كلمة المرور.'))
+ B(true);E('')
  try{
  const response=await api(invite?'activate':'login',{...Object.fromEntries(new FormData(e.target)),token:invite})
  invite=null
  ready(response.state)
- }catch(err){E(err.status===429?t('Too many attempts. Try later.','حاول لاحقًا.') :t('Check your email and password. After six failures wait 10 minutes.','راجع الإيميل وكلمة المرور. بعد ست محاولات انتظر ١٠ دقائق.'));B(false)}
+ }catch(err){
+ B(false)
+ if(err.field==='email')return warn('email',t('No active account uses this email. Check the address or contact your admin.','الإيميل ده مش مسجّل بحساب نشط. راجع الإيميل أو تواصل مع الأدمن.'))
+ if(err.field==='password')return warn('password',t('Incorrect password. Try again or ask your admin to reset it.','كلمة المرور غير صحيحة. جرّب تاني أو اطلب من الأدمن إعادة تعيينها.'))
+ if(err.field==='locked')return warn('password',t('Account temporarily locked. Try again in 10 minutes.','الحساب مقفول مؤقتًا. جرّب بعد ١٠ دقائق.'))
+ return warn('',err.status===429?t('Too many attempts. Try later.','محاولات كتير. جرّب بعد شوية.'):invite?t('Check your invitation and try again.','راجع رابط الدعوة وحاول تاني.'):t('Could not sign in. Check your connection and retry.','تعذّر تسجيل الدخول. راجع الاتصال وحاول تاني.'))
+ }
  }
  return <div className="entry">
  <div className="stadium">
@@ -54,7 +72,7 @@ function Login({ready}){
  <div className="entryform"><h1>{info?.reset?t('Set a new password','تعيين كلمة مرور جديدة'):invite?t('Join your team','انضم لفريقك'):t('Welcome back','أهلًا بعودتك')}</h1>
  <p>{invite?t('Choose a password for your coaching account.','اختار كلمة مرور لحساب المدرب.'):t('Sign in to your coaching dashboard.','سجّل دخولك للوحة التدريب.')}</p>
  {invite&&!info&&!error&&<LoaderCircle className="spin"/>}
- {(!invite||info)&&<form onSubmit={submit} aria-busy={busy}>{busy&&<div className="tpbar" aria-hidden="true"/>}
+ {(!invite||info)&&<form noValidate onInput={e=>{e.target.removeAttribute('aria-invalid');E('')}} onSubmit={submit} aria-busy={busy}>{busy&&<div className="tpbar" aria-hidden="true"/>}
  <label>{t('Email address','البريد الإلكتروني')}<span className="entryfield"><Mail/><input name="email" type="email" dir="ltr" autoComplete="username" defaultValue={info?.email||''} readOnly={!!info?.email} placeholder="coach@example.com" required/></span></label>
  <label>{t('Password','كلمة المرور')}<span className="entryfield"><LockKeyhole/><input name="password" type={show?'text':'password'} dir="ltr" autoComplete={invite?'new-password':'current-password'} maxLength={256} placeholder="••••••••••••" required/><button type="button" aria-label={show?t('Hide password','إخفاء كلمة المرور'):t('Show password','عرض كلمة المرور')} onClick={()=>S(!show)}>{show?<EyeOff/>:<Eye/>}</button></span></label>
  <button type="submit" className="primary" disabled={busy} aria-live="polite">{busy?<><LoaderCircle className="spin"/>{invite?t('Activating…','جارٍ التفعيل…'):t('Signing in…','جارٍ تسجيل الدخول…')}</>:<>{info?.reset?t('Save new password','حفظ كلمة المرور الجديدة'):invite?t('Activate account','تفعيل الحساب'):t('Sign in','تسجيل الدخول')}<ArrowRight/></>}</button></form>}
@@ -137,5 +155,5 @@ export function Gate({children}){
  {error&&<div className="notice">{error}</div>}
  {blocked.map(([k,l])=><div key={k} className="notice">{t('Not saved. Access or data changed. Review with the admin.','لم تُحفظ النتيجة. راجع البيانات والصلاحيات مع المدير.')} {data.people.find(a=>a.id===l.athlete)?.name} · {data.tests.find(a=>a.id===l.test)?.name} · {new Date(l.time).toLocaleString()} · {l.v}
  <button onClick={async()=>{if(await ask(t('Discard this local result permanently?','حذف النتيجة المحلية نهائيًا؟'))){await del(k);refresh()}}}>{t('Discard','حذف')}</button></div>)}
- {children({data,pending:!!pending||offline,refresh,result,logout,offline})}</>
+ {children({data,pending:pending||0,refresh,result,logout,offline})}</>
 }

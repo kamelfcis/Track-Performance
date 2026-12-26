@@ -1,0 +1,57 @@
+
+.tpDock,.dockShade{display:none}
+.tpConnection,.playerSteps,.playerTop{display:flex;align-items:center;gap:6px}
+.tpConnection{color:var(--sub);font-size:11px;white-space:nowrap}
+.tpConnection svg{color:#12ac88}.tpConnection.waiting svg{color:#df942a}
+.playerTop{justify-content:space-between;padding:5px 0 12px}
+.playerTop button{min-width:40px;min-height:42px;justify-content:center;color:var(--blue);background:var(--tint);border-radius:13px;gap:4px}
+.playerTop .goBack{padding:0 10px}
+.playerSteps small{color:var(--sub);font-size:11px;white-space:nowrap}
+.playerTop button:disabled{opacity:.35}
+[dir=rtl] .playerSteps svg,[dir=rtl] .goBack svg{transform:scaleX(-1)}
+.dialog.player.profilePage{display:flex;flex-direction:column;overflow:hidden}
+.profilePage .dialogHeading,.profilePage .playerOptions{display:none}
+.profileScroll{overflow:auto;min-height:0;overscroll-behavior:contain;scroll-padding-top:135px}
+.profileScroll .athnav{position:sticky;top:0;z-index:3;background:var(--card)}
+@media(max-width:940px){
+ aside nav{display:none!important}
+ body main{padding-bottom:calc(100px + env(safe-area-inset-bottom))}
+ .tpDock{position:fixed;bottom:0;inset-inline:0;z-index:4;display:grid;grid-template-columns:repeat(5,1fr);align-items:center;padding:6px 5px calc(6px + env(safe-area-inset-bottom));background:var(--card);border-top:1px solid var(--line);box-shadow:0 -5px 24px #001b3809}
+ .tpDock button{min-height:54px;display:flex;flex-direction:column;justify-content:center;gap:4px;font-size:11px;font-weight:750;color:var(--sub);border-radius:15px;padding:0}
+ .tpDock button.current{background:var(--tint);color:var(--blue)}
+ .tpDock button.quickKey{min-height:46px;width:48px;margin:auto;color:white;background:linear-gradient(130deg,#0078cd,#008b95);box-shadow:0 4px 12px #0085c433}
+ .tpDock .quickKey svg{width:27px;height:27px}
+ .dockShade{display:flex;position:fixed;inset:0 0 calc(67px + env(safe-area-inset-bottom));background:#00132977;align-items:flex-end;justify-content:center;z-index:8}
+ .dockPanel{background:var(--card);border-radius:23px 23px 0 0;width:min(100%,580px);padding:16px;max-height:90%;overflow:auto;overscroll-behavior:contain}
+ .dockPanel>button{width:100%;text-align:start;min-height:50px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+ .dockPanel svg,.dockPanel .line button{color:var(--blue)}
+ .dockPanel small{margin-inline-start:auto;color:var(--sub)}
+ .dockPanel input{width:100%;font-size:16px;margin-block:10px}
+ .dialog.player.profilePage{position:fixed;inset:0;transform:none;height:100dvh;max-height:100dvh;width:100%;border-radius:0;padding:env(safe-area-inset-top) 0 0;background:var(--card)}
+ .profilePage .tpDock{position:relative;flex:none}
+ .profilePage .playerOptions{display:flex}
+ .playerTop{padding:6px 10px;flex:none}
+ .profileScroll{flex:1;padding:0 12px 24px}
+ .profileTools:not(.expanded){display:none}
+ .profileScroll .playerbanner{position:sticky;top:0;z-index:4;min-height:78px;height:78px;padding:9px 14px;gap:12px}
+ .profileScroll .headshot{width:54px;height:54px;flex:0 0 54px}
+ .profileScroll .playerbanner h2{font-size:17px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+ .profileScroll .playerbanner>div:last-child{min-width:0}
+ .profileScroll .playerbanner>div:last-child>small,.profileScroll .playerbanner>div:last-child>span:not([class]){display:none}
+ .profileScroll .athnav{top:78px;margin:0;overflow-x:auto;scrollbar-width:none}
+ .profileScroll .athnav button{white-space:nowrap;flex:auto;font-size:12px;padding:13px 7px}
+ .profileTools.expanded{padding:8px 0}
+ .playerSteps{gap:3px}
+ .tpConnection{font-size:10px;gap:3px}
+}
+@media(max-width:365px){.playerTop button{min-width:34px}.playerTop .goBack{padding:0 4px}.playerSteps small{display:none}}
+
+.profileScroll .playerCode{color:#bce9ff}
+@media(max-width:940px){
+ .profileScroll .headshot .portrait,.profileScroll .headshot .avatar{width:54px;height:54px;font-size:18px}
+ .profileScroll .headshot label{width:25px;height:25px;bottom:-3px;inset-inline-end:-3px}
+ .profileScroll .headshot label svg{width:16px}
+ .profileScroll .athnav{display:flex!important;flex-wrap:nowrap!important;justify-content:space-between;gap:0}
+ .profileScroll .athnav button{flex:1 0 auto!important;width:auto!important;min-height:44px;font-size:clamp(10px,2.85vw,13px);padding-inline:5px}
+ .profileScroll .profileTools .sharetools{margin-top:0}
+}

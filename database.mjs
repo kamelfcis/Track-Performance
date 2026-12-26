@@ -24,6 +24,9 @@ CREATE INDEX IF NOT EXISTS player_training_period ON player_training(athlete,kin
 CREATE UNIQUE INDEX IF NOT EXISTS player_week ON player_training(athlete,day) WHERE kind='session' AND NOT removed;
 CREATE UNIQUE INDEX IF NOT EXISTS player_goal_target ON player_training(athlete,day,(payload->>'test')) WHERE kind='goal' AND NOT removed;
 CREATE TABLE IF NOT EXISTS results(id TEXT PRIMARY KEY,athlete TEXT REFERENCES athletes,test TEXT REFERENCES tests,uid TEXT REFERENCES users,value DOUBLE PRECISION CHECK(value>0),time BIGINT,version INTEGER,received BIGINT);
+ALTER TABLE results ADD COLUMN IF NOT EXISTS revision INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE results ADD COLUMN IF NOT EXISTS original_value DOUBLE PRECISION;
+ALTER TABLE results ADD COLUMN IF NOT EXISTS deleted BOOLEAN NOT NULL DEFAULT FALSE;
 CREATE INDEX IF NOT EXISTS timeline ON results(athlete,time DESC);
 ALTER TABLE tests ADD COLUMN IF NOT EXISTS updated BIGINT;
 CREATE TABLE IF NOT EXISTS audit(time BIGINT,actor TEXT,event TEXT,target TEXT);

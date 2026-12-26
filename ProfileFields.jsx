@@ -31,9 +31,9 @@ export function ProfileFields({a,t,values:v,basic,today,age}){
  </>
 }
 const injuryFields=[['name','Injury name','اسم الإصابة'],['location','Injury location','مكان الإصابة'],['date','Date of injury','تاريخ الإصابة','date'],['time','Time of injury','وقت الإصابة','time'],['mechanism','Mechanism of injury','كيفية حدوث الإصابة','textarea'],['returnDate','Return to play date','تاريخ العودة للعب','date'],['pain','Current pain','ألم حالي','select']]
-export function Injuries({items=[],set,t,today,single=false,onEdit}){
+export function Injuries({items=[],set,t,today,single=false,onEdit,heading=true}){
  if(!set&&!items.length)return null
- return <><h2>{t('Injury History','سجل الإصابات')}</h2>
+ return <>{heading&&<h2>{t('Injury History','سجل الإصابات')}</h2>}
  {items.map((r,i)=><fieldset className="injury" key={i}><legend>{t('Injury','إصابة')} {!single&&i+1}</legend>
  <div className="fields">{injuryFields.map(([k,en,ar,type])=>{
  const props={value:r[k]||'',onChange:e=>set(items.map((x,j)=>i===j?{...x,[k]:e.target.value}:x))}

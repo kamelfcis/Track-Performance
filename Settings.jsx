@@ -55,7 +55,7 @@ const actions={
  'can_add=true':['Allowed player creation','السماح بإضافة لاعبين'],'can_add=false':['Blocked player creation','منع إضافة لاعبين'],
  'athlete edit':['Edited player','تعديل لاعب'],'athlete delete':['Archived player','حذف لاعب'],'athlete restore':['Restored player','استرجاع لاعب'],
  photo:['Uploaded player photo','رفع صورة لاعب'],cleanup:['Photo cleanup pending','صورة قديمة بانتظار الحذف'],
- result:['Recorded result','تسجيل نتيجة'],test:['Created test','إضافة اختبار'],'create test':['Created test','إضافة اختبار'],'test edit':['Edited test','تعديل اختبار'],'test delete':['Archived test','حذف اختبار'],'test restore':['Restored test','استرجاع اختبار']}
+ 'result edited':['Result corrected','تعديل نتيجة'],'result restored':['Result restored','استرجاع نتيجة'],'result deleted':['Result deleted','حذف نتيجة'],result:['Recorded result','تسجيل نتيجة'],test:['Created test','إضافة اختبار'],'create test':['Created test','إضافة اختبار'],'test edit':['Edited test','تعديل اختبار'],'test delete':['Archived test','حذف اختبار'],'test restore':['Restored test','استرجاع اختبار']}
 function describe(row,t){
  const s=row.event
  if(s.startsWith('profile '))return t('Updated','تعديل')+' · '+s.slice(8).split(',').map(f=>({name:t('Name','الاسم'),email:t('Email','الإيميل'),phone:t('Phone','الهاتف')})[f]).join('، ')
@@ -84,7 +84,7 @@ function ActivityLog({t,ar,avatar}){
  {error?<p className="danger">{t('Could not load activity. Refresh to retry.','تعذر تحميل السجل. حاول التحديث.')}</p>:!items.length&&!busy&&<div className="emptylist">{t('No activity for this selection','لا يوجد نشاط لهذا الاختيار')}</div>}
  {more&&!error&&<button disabled={busy} className="link morelog" onClick={()=>C(more)}>{t('Load more','عرض المزيد')}</button>}</div>
 }
-export default function Settings({data,t,ar,refresh,offline,avatar,logout}){
+export default function Settings({leave,initialTab=0,data,t,ar,refresh,offline,avatar,logout}){
  const user=data.user
  const [uploading,U]=useState(false),[photoError,PE]=useState(false)
  async function picture(e){
@@ -97,7 +97,7 @@ export default function Settings({data,t,ar,refresh,offline,avatar,logout}){
  await refresh()
  }catch{PE(true)}finally{U(false)}
  }
- const [tab,S]=useState(0),[busy,B]=useState(false),[error,E]=useState(''),[done,F]=useState(false)
+ const [tab,S]=useState(initialTab),[busy,B]=useState(false),[error,E]=useState(''),[done,F]=useState(false)
  async function save(e){
  e.preventDefault()
  if(busy)return
@@ -111,14 +111,14 @@ export default function Settings({data,t,ar,refresh,offline,avatar,logout}){
  await api('account',{action:tab===1?'password':'profile',...values},user.id)
  if(tab===1){await del('roster');location.replace('/');return}
  form.elements.current.value=''
- await refresh();F(true)
+ await refresh();delete form.dataset.modified;F(true)
  }catch(err){E(problem(err,t))}finally{B(false)}
  }
  if(offline)return <div className="box settings">{t('Reconnect to manage your account.','اتصل بالإنترنت لإدارة حسابك.')}<Preferences {...{t,logout,offline,busy}}/></div>
  return <div className="box settings">
  <div className="settingshead"><div className="picwrap"><AccountImage user={user} avatar={avatar}/>{!!user.admin&&data.storage&&<label className="picedit">{uploading?<LoaderCircle className="spin"/>:<Camera/>}<input type="file" accept="image/jpeg,image/png,image/webp" disabled={uploading||busy} aria-label={t('Change profile photo','تغيير صورة الحساب')} onChange={picture}/></label>}</div><div><h2>{user.name}</h2><small>{user.admin?t('Super admin','مدير النظام'):t('Coach','مدرب')} · {user.email}</small></div></div>
  {photoError&&<p role="alert">{t('Photo unavailable. Choose a JPG, PNG or WebP and retry.','تعذر عرض الصورة. جرّب صورة JPG أو PNG أو WebP.')}</p>}
- <div className="settingtabs">{[[UserRound,t('Profile','حسابي')],[LockKeyhole,t('Security','الأمان')],[History,t('Activity log','سجل النشاط')]].map(([Icon,name],i)=>(i<2||!!user.admin)&&<button key={i} aria-pressed={tab===i} disabled={busy} onClick={()=>{S(i);E('');F(false)}}><Icon/>{name}</button>)}</div>
+ <div className="settingtabs">{[[UserRound,t('Profile','حسابي')],[LockKeyhole,t('Security','الأمان')],[History,t('Activity log','سجل النشاط')]].map(([Icon,name],i)=>(i<2||!!user.admin)&&<button key={i} aria-pressed={tab===i} disabled={busy} onClick={()=>i!==tab&&leave(()=>{S(i);E('');F(false)})}><Icon/>{name}</button>)}</div>
  {tab===2?<ActivityLog {...{t,ar,avatar}}/>:<form className="accountform" onSubmit={save} key={tab}>
  {tab===0?<><label>{t('Full name','الاسم الكامل')}<input name="name" autoComplete="name" defaultValue={user.name} required maxLength={100}/></label>
  <label>{t('Sign-in email','بريد تسجيل الدخول')}<input dir="ltr" type="email" name="email" autoComplete="username" defaultValue={user.email} required maxLength={254}/></label>

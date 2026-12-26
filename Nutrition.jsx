@@ -85,7 +85,7 @@ export default function Nutrition({a,t,uid,storage,onPlanChange}){
  const group=(Icon,title,content,open=false)=><details open={open||undefined}><summary><Icon size={18}/>{title}</summary><div>{content}</div></details>
  const h=a.health||{}
  const ref=[h.conditions,h.allergies,h.medications,...(h.injuries||[]).map(r=>r.name),...(h.history||[]).map(r=>r.description)].filter(Boolean)
- return <form onSubmit={save} className="nutrition">
+ return <form data-unsaved={dirty} aria-busy={busy} onSubmit={save} className="nutrition">
  <fieldset disabled={busy}>
  {group(Activity,t('Body Composition (InBody)','تكوين الجسم (InBody)'),<>
  <BodyHistory key={data.history.length} rows={data.history} t={t}/>

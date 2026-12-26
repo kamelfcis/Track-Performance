@@ -101,7 +101,7 @@ api.post('/login',limit,async(req,res)=>{
  const pw=await derive(b.password,u?.salt||'invalid')
  if(!u||!timingSafeEqual(pw,u.pw)||!await run('UPDATE users SET fail=0,locked=0 WHERE id=? AND enabled=1 AND locked<=? AND salt=?',u.id,Date.now(),u.salt)){
  if(u&&u.locked<=Date.now()){await run('UPDATE users SET fail=(fail+1)%6,locked=CASE WHEN fail>=5 THEN ?::bigint ELSE 0 END WHERE id=?',Date.now()+600000,u.id);await audit(u.id,'login failed')}
- check(false,401)
+ return res.status(401).json({error:401,field:!u?"email":u.locked>Date.now()?"locked":"password"})
  }
  await session(req,res,u.id,u.salt)
 })
@@ -198,7 +198,7 @@ api.post('/viewer/read',async({body},res)=>{
  check((await validate())?.photo===a.photo,410)
  return res.type('jpeg').send(Buffer.from(bytes))
  }
- const logs=await all('SELECT t.id AS test,t.name,t.unit,t.up,r.value AS v,r.time FROM results r JOIN tests t ON r.test=t.id WHERE r.athlete=? ORDER BY r.time DESC,r.received DESC',a.athlete)
+ const logs=await all('SELECT t.id AS test,t.name,t.unit,t.up,r.value AS v,r.time FROM results r JOIN tests t ON r.test=t.id WHERE NOT r.deleted AND r.athlete=? ORDER BY r.time DESC,r.received DESC',a.athlete)
  const inbody=a.visibility?.includes('inbody')?await nutrition.readings(a.athlete):undefined
  const plan=a.visibility?.includes('plan')?await nutrition.plan(a.athlete):undefined
  const training=a.training?await trainingSummary(a.athlete,logs):[]
@@ -274,7 +274,7 @@ async function dashboard(u){
  a.logs=[]
  byId.set(a.id,a)
  }
- const logs=await all('SELECT r.id,r.athlete,r.test,r.value AS v,r.time,users.name AS "by" FROM results r JOIN users ON users.id=r.uid JOIN athletes a ON a.id=r.athlete WHERE NOT a.archived AND (?=1 OR a.coach=?) ORDER BY r.time DESC,r.received DESC',u.admin,u.id)
+ const logs=await all('SELECT r.id,r.revision,r.athlete,r.test,r.value AS v,r.time,users.name AS "by" FROM results r JOIN users ON users.id=r.uid JOIN athletes a ON a.id=r.athlete WHERE NOT r.deleted AND NOT a.archived AND (?=1 OR a.coach=?) ORDER BY r.time DESC,r.received DESC',u.admin,u.id)
  for(const {athlete,...l} of logs)byId.get(athlete)?.logs.push(l)
  return {user:u,people,coaches:await all('SELECT id,name,email,enabled,can_add,can_edit,can_injuries,resetting,pw IS NOT NULL AS active,until FROM users WHERE admin=0 AND removed=0 AND (?=1 OR id=?) ORDER BY rowid',u.admin,u.id),tests:await all('SELECT * FROM tests ORDER BY rowid'),storage:!!r2}
 }
@@ -329,10 +329,10 @@ async function saveResult(u,b){
  const test=await one('SELECT name,unit,archived FROM tests WHERE id=? FOR SHARE',b.test)
  check(test)
  const old=await one('SELECT * FROM results WHERE id=?',b.id)
- if(old)check(old.uid===u.id&&old.athlete===b.athlete&&old.test===b.test&&old.value===b.v&&old.time===b.time,409)
+ if(old)check(!old.deleted&&old.uid===u.id&&old.athlete===b.athlete&&old.test===b.test&&old.value===b.v&&old.time===b.time,409)
  else{
  check(a.active&&!test.archived,409)
- await run('INSERT INTO results VALUES(?,?,?,?,?,?,?,?)',b.id,b.athlete,b.test,u.id,b.v,b.time,b.version,Date.now())
+ await run('INSERT INTO results(id,athlete,test,uid,value,time,version,received) VALUES(?,?,?,?,?,?,?,?)',b.id,b.athlete,b.test,u.id,b.v,b.time,b.version,Date.now())
  await audit(u.id,'result',b.id,a.name+' · '+test.name+' · '+b.v+' '+test.unit)
  }
  return {ok:true}
@@ -384,7 +384,7 @@ async function generateReport(req,res){
  const a=await access(u,id)
  const view=visibility(req.body.visibility??defaults,u,a)
  const coach=await one('SELECT name FROM users WHERE id=?',a.coach)
- const rows=await all('SELECT r.time,r.test,r.value AS v,t.name,t.unit,t.up,t.archived,u.name AS recorder FROM results r JOIN tests t ON r.test=t.id JOIN users u ON r.uid=u.id WHERE athlete=? AND r.time>=? AND r.time<? ORDER BY r.time,r.received',id,Date.parse(from)-86400000,Date.parse(to)+86400000)
+ const rows=await all('SELECT r.time,r.test,r.value AS v,t.name,t.unit,t.up,t.archived,u.name AS recorder FROM results r JOIN tests t ON r.test=t.id JOIN users u ON r.uid=u.id WHERE NOT r.deleted AND athlete=? AND r.time>=? AND r.time<? ORDER BY r.time,r.received',id,Date.parse(from)-86400000,Date.parse(to)+86400000)
  let photo
  if(view.includes('photo')&&a.photo&&r2){
  const file=await r2.send(new GetObjectCommand({Bucket:bucket,Key:a.photo}))
@@ -461,11 +461,11 @@ api.get('/athletes/:id/history',async({user:u,params:{id},query},res)=>{
  check(typeof before==='string'&&/^[0-9]{1,19}$/.test(before)&&BigInt(before)<=9223372036854775807n)
  const rows=await all(`SELECT l.seq::text AS cursor,l.time,COALESCE(l.who,actor.name) AS who,
  CASE WHEN l.event LIKE 'assignment %' THEN 'assignment' WHEN l.event LIKE 'created athlete %' THEN 'created' ELSE l.event END AS event,
- l.changed,r.value,t.name AS test,t.unit
+ l.changed,COALESCE(r.original_value,r.value) AS value,CASE WHEN l.event IN ('result edited','result restored','result deleted') THEN l.subject END AS detail,t.name AS test,t.unit
  FROM audit l LEFT JOIN users actor ON actor.id=l.actor
  LEFT JOIN results r ON l.event='result' AND r.id=l.target AND r.athlete=?
  LEFT JOIN tests t ON t.id=r.test
- WHERE l.seq < ? AND (r.id IS NOT NULL OR (l.target=? AND ((?=1 AND l.event IN ('injury added','injury edited','inbody recorded','nutrition saved','nutrition upload','nutrition removed')) OR l.event IN ('photo','athlete edit','athlete delete','athlete restore','share issued','share opened','share revoked') OR l.event LIKE 'assignment %' OR l.event LIKE 'created athlete %' OR l.event LIKE 'goal %' OR l.event LIKE 'session %' OR l.event LIKE 'report %')))
+ WHERE l.seq < ? AND (r.id IS NOT NULL OR (l.target=? AND ((?=1 AND l.event IN ('injury added','injury edited','inbody recorded','nutrition saved','nutrition upload','nutrition removed')) OR l.event IN ('result edited','result restored','result deleted','photo','athlete edit','athlete delete','athlete restore','share issued','share opened','share revoked') OR l.event LIKE 'assignment %' OR l.event LIKE 'created athlete %' OR l.event LIKE 'goal %' OR l.event LIKE 'session %' OR l.event LIKE 'report %')))
  ORDER BY l.seq DESC LIMIT 41`,id,before,id,+(!!u.admin||!!a.medical))
  const more=rows.length>40
  if(more)rows.pop()
@@ -730,6 +730,28 @@ function testData(b){
  check(typeof b.up==='boolean'||b.up==='on'||b.up===undefined)
  return [str(b.name),str(b.unit,20),+!!b.up]
 }
+api.get('/athletes/:id/deleted-results',async({user,params},res)=>{
+ const a=await access(user,params.id)
+ res.json(await all('SELECT r.id,r.revision,r.value AS v,r.time,t.name,t.unit FROM results r JOIN tests t ON t.id=r.test WHERE r.athlete=? AND r.deleted ORDER BY r.time DESC',a.id))
+})
+api.post('/results/:id/:action',async({user,params,body},res)=>res.json(await transaction(async()=>{
+ check(user.admin,403)
+ const {action,id}=params
+ check(['edit','restore','delete'].includes(action))
+ const a=await access(user,body.athlete,true)
+ check(a.version===body.version,409)
+ const r=await one('SELECT * FROM results WHERE id=? AND athlete=? FOR UPDATE',id,a.id)
+ check(r&&r.deleted===(action==='restore')&&r.revision===(body.revision??(action==='delete'?1:null)),409)
+ const value=action==='edit'?body.v:r.value
+ check(Number.isFinite(value)&&value>0&&value<=1e7)
+ if(action==='edit')check(value!==r.value)
+ await run('UPDATE results SET original_value=COALESCE(original_value,value),value=?,deleted=?,revision=revision+1 WHERE id=?',value,action==='delete',id)
+ const test=await one('SELECT name,unit FROM tests WHERE id=?',r.test)
+ await run('DELETE FROM profile_links WHERE athlete=? AND (visibility IS NULL OR visibility::jsonb @> ?::jsonb)',a.id,JSON.stringify(['results']))
+ const event={edit:'result edited',restore:'result restored',delete:'result deleted'}[action]
+ await audit(user.id,event,a.id,a.name+' · '+test.name+' · '+r.value+(action==='edit'?' → '+value:'')+' '+test.unit+' · '+new Date(r.time).toISOString())
+ return {ok:true}
+})))
 api.post('/tests',async({body:b,user:u},res)=>res.json(await transaction(async()=>{
  const id=randomUUID()
  await run('INSERT INTO tests(id,name,unit,up,updated) VALUES(?,?,?,?,?)',id,...testData(b),Date.now())

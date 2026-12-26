@@ -4,8 +4,8 @@ import {api} from './auth.jsx'
 import {portrait} from './Athlete.jsx'
 import './tests.css'
 
-export function Catalog({data,date,t,people,admin,offline,avatar,log,edit,batch,message}){
- const [archived,set]=useState(false),[q,Q]=useState('')
+export function Catalog({initialArchive=false,data,date,t,people,admin,offline,avatar,log,edit,batch,message}){
+ const [archived,set]=useState(initialArchive),[q,Q]=useState('')
  const hasActive=people.some(a=>a.active)
  const latest=new Map()
  for(const p of people)for(const l of p.logs)latest.set(l.test,Math.max(latest.get(l.test)||0,l.time))

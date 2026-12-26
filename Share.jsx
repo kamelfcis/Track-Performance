@@ -1,3 +1,4 @@
+import {SharedPlan} from './Nutrition.jsx'
 import {Visibility} from './Visibility.jsx'
 import {defaults,displayBlock,sections} from './visibility.mjs'
 import {ask,notifyUser} from './feedback.jsx'
@@ -92,6 +93,7 @@ export function Guest({Performance}){
  return <div className="guest"><div className="guestbrand"><img src="/192.png" width="38" alt=""/>AA Performance<button onClick={()=>A(!ar)}>{ar?'EN':'عربي'}</button></div>
  {data?<><div className="playerbanner">{photo&&<img src={photo} alt=""/>}<div><h2>{data.name||t('Player','لاعب')}</h2>{[data.code,data.number&&'#'+data.number,positionName(data.position,t('en','ar')),data.club].filter(Boolean).join(' · ')}</div></div>
  <div className="guestbar"><Clock3/><strong dir="ltr">{Math.floor(left/60)}:{String(left%60).padStart(2,'0')}</strong>{t('remaining','متبقي')}<button onClick={()=>{api('viewer/close',{viewer}).catch(()=>{});end()}}>{t('Close','إغلاق')}</button></div>
+ {data.plan&&<SharedPlan plan={data.plan} viewer={viewer} t={t}/>}
  {data.blocks?.length>0&&<div className="guestFields">{data.blocks.map((block,i)=><section key={i}><b>{t(...sections[block.key])}</b>{displayBlock(block,t).map(([label,value])=><div key={label}><small>{label}</small><bdi>{value}</bdi></div>)}</section>)}</div>}
  {(!data.visibility||data.visibility.includes('results'))&&<><h2>{t('Your performance','تطور أدائك')}</h2>
  {logs.length?<Performance a={{logs}} ts={tests} t={t} chart={()=>null} date={x=>new Date(x).toLocaleDateString(ar?'ar-EG':'en-GB')}/>:<p>{t('No results yet','لم تُسجل نتائج بعد')}</p>}</>}<SharedTraining rows={data.training||[]} t={t} visibility={data.visibility}/></>:<section className="guestintro"><LockKeyhole/>

@@ -31,6 +31,11 @@ export async function pdfReport(data){
  }
  }
  })
- return await page.pdf({format:'A4',preferCSSPageSize:true,printBackground:true})
+ const bytes=await page.pdf({format:'A4',preferCSSPageSize:true,printBackground:true})
+ if(!data.attachments?.length)return bytes
+ const {PDFDocument}= (await import('./vendor/pdf-lib/pdf-lib-1.17.1.cjs')).default
+ const doc=await PDFDocument.load(bytes)
+ for(const [i,f] of data.attachments.entries())await doc.attach(f.body,(i+1)+'-'+f.filename,{mimeType:f.mime})
+ return Buffer.from(await doc.save())
  }finally{engines--;await browser?.close()}
 }

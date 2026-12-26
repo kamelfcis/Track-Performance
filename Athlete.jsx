@@ -1,3 +1,4 @@
+import Nutrition from './Nutrition.jsx'
 import {ProfileFields,Injuries,extra,displayValue} from './ProfileFields.jsx'
 import Training from './Training.jsx'
 import {PlayerStatus} from './PlayerStatus.jsx'
@@ -127,7 +128,8 @@ export function Athlete({report,a,data,t,avatar,ts,date,chart,result,admin,offli
  const [tab,set]=useState(0),[section,choose]=useState(0)
  const coach=data.coaches[a.c],bio={...a.bio,nationality:countryName(a.bio?.nationality,t('en','ar')),secondaryPosition:positionName(a.bio?.secondaryPosition,t('en','ar')),position:positionName(a.bio?.position,t('en','ar'))},health=a.health
  const actions=!!(admin||data.user.can_edit)&&!offline
- const tabs=[t('Performance','الأداء'),t('Details','البيانات'),t('Activity history','سجل النشاط')]
+ const [linkKey,resetShare]=useState(0)
+ const tabs=[t('Performance','الأداء'),t('Details','البيانات'),t('Activity history','سجل النشاط'),...(health?[t('Nutrition','التغذية')]:[])]
  function photo(e){const file=e.target.files[0];if(file)task(()=>upload(file,a.id,data.user.id));e.target.value=''}
  const info=(fields,values)=><dl className="facts">{fields.map(([k,en,ar])=><div key={k}><dt>{t(en,ar)}</dt><dd>{displayValue(k,values[k],t)||'—'}</dd></div>)}</dl>
  return <>
@@ -141,7 +143,7 @@ export function Athlete({report,a,data,t,avatar,ts,date,chart,result,admin,offli
  <div><button type="button" disabled={busy} onClick={()=>openEntry(null)}>{t('Cancel','إلغاء')}</button><button className="primary" disabled={busy}>{t('Save','حفظ')}</button></div>
  </form>}
  <div hidden={entry!==null}>
- {!offline&&<Share key={a.id+a.revision} a={a} t={t} uid={data.user.id} log={a.active?log:null} report={report}/>}
+ {!offline&&<Share key={a.id+a.revision+'-'+linkKey} a={a} t={t} uid={data.user.id} log={a.active?log:null} report={report}/>}
  {actions&&<div className="actions"><button disabled={busy} onClick={edit}><Pencil/>{t('Edit profile','تعديل الملف')}</button>{admin&&<><button disabled={busy} onClick={transfer}><ArrowLeftRight/>{t('Transfer & access','النقل والصلاحيات')}</button><button disabled={busy} className="danger" onClick={async()=>{if(await ask(t('Delete '+a.name+'? The profile and results will move to Deleted players.','حذف '+a.name+'؟ هتقدر تسترجع الملف والنتائج من اللاعبين المحذوفين.')))task(async()=>{await api('athletes/'+a.id,{action:'delete',version:a.version,revision:a.revision},data.user.id);close()})}}><Trash2/>{t('Delete','حذف')}</button></>}</div>}
  {!offline&&<div className="vitals">{[[t('Age','العمر'),age(bio.dob)],[t('Height · cm','الطول · سم'),bio.height],[t('Weight · kg','الوزن · كجم'),bio.weight],[t('Results','النتائج'),a.logs.length]].map(([label,v])=><div key={label}>{label}<strong>{v===''||v==null?'—':v}</strong></div>)}</div>}
  {offline?a.active&&<button className="primary mt-3" onClick={()=>log(a.i)}><Plus/>{t('Log result','سجّل نتيجة')}</button>:<>
@@ -154,6 +156,7 @@ export function Athlete({report,a,data,t,avatar,ts,date,chart,result,admin,offli
  {info([['code','Player ID','رقم اللاعب'],basic[0],basic[1],['age','Age','العمر'],extra[0],basic[2],...basic.slice(9,11),...extra.slice(1,6),basic[11]],{...a,...bio,age:age(bio.dob)})}
  <h2>{t('Football Information','البيانات الكروية')}</h2>
  {info([...basic.slice(3,5),extra[6],...basic.slice(5,9),...extra.slice(7)],{...a,...bio})}</>}
+ {tab===3&&health&&<Nutrition key={a.id+a.version} a={a} uid={data.user.id} t={t} storage={data.storage} onPlanChange={()=>resetShare(n=>n+1)}/>}
  {tab===2&&<PlayerHistory key={a.id} id={a.id} t={t} date={date}/>}
  {tab===1&&health&&<><h2>{t('Medical history','التاريخ الطبي')}</h2>{info(medical,{...health,note:a.note})}{!admin&&!!data.user.can_injuries?<CoachInjuries key={a.id+a.revision} {...{a,t,busy,task}} uid={data.user.id}/>:<Injuries items={health.injuries} t={t}/>}<h2>{t('Medical timeline','السجل الطبي')}</h2>{!health.history?.length&&<p>{t('No events recorded','لا توجد أحداث مسجلة')}</p>}{health.history?.map((h,i)=><div className="eventrow" key={i}><small>{h.date}</small>{h.description}</div>)}</>}
  </>}
@@ -168,6 +171,7 @@ export function Archive({items,data,t,task,busy,close}){
 function PlayerHistory({id,t,date}){
  const [rows,setRows]=useState([]),[more,setMore]=useState(false),[phase,setPhase]=useState('loading')
  const events={
+ 'nutrition saved':['Nutrition updated','تحديث التغذية'],'nutrition upload':['Nutrition file uploaded','رفع ملف تغذية'],'nutrition removed':['Nutrition file removed','حذف ملف تغذية'],
  'injury added':['Injury added','إضافة إصابة'],'injury edited':['Injury updated','تعديل إصابة'],
 
  'goal added':['Goal added','إضافة هدف'],'goal edited':['Goal updated','تعديل هدف'],'goal removed':['Goal removed','حذف هدف'],

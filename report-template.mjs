@@ -21,7 +21,7 @@ function groupResults(rows,from,to){
  return {...g,first,last,best,delta:g.rows.length<2?null:(last-first)*100/first*(g.up?1:-1)}
  })
 }
-function renderReport({athlete:a,coach,from,to,lang,groups,training=[],blocks=[],visibility=defaults,photo,logo,style}){
+function renderReport({athlete:a,coach,from,to,lang,groups,plan,training=[],blocks=[],visibility=defaults,photo,logo,style}){
  const ar=lang==='ar',t=(en,arabic)=>ar?arabic:en
  const date=v=>new Date(v+'T12:00Z').toLocaleDateString(ar?'ar-EG-u-nu-latn':'en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'})
  const time=v=>new Date(v).toLocaleTimeString('en-GB',{timeZone:'Africa/Cairo',hour:'2-digit',minute:'2-digit'})
@@ -91,6 +91,11 @@ function renderReport({athlete:a,coach,from,to,lang,groups,training=[],blocks=[]
  flush()
  }
 
+ if(plan){
+ const chunks=plan.text.match(/[\s\S]{1,1050}/gu)||[]
+ for(const chunk of chunks)pages.push('<h3>'+t('Nutrition Plan','النظام الغذائي')+'</h3><div style="white-space:pre-wrap;line-height:1.7" dir="auto">'+esc(chunk)+'</div>')
+ for(let i=0;i<plan.files.length;i+=12)pages.push('<h3>'+t('Nutrition plan files','مرفقات النظام الغذائي')+'</h3><p>'+t('Open Attachments in your PDF reader to access these files.','افتح قائمة المرفقات في قارئ PDF للوصول إلى الملفات.')+'</p>'+plan.files.slice(i,i+12).map((f,j)=>'<p><bdi>'+(i+j+1)+'-'+esc(f.filename)+'</bdi></p>').join(''))
+ }
  return `<!doctype html><html lang="${lang}" dir="${ar?'rtl':'ltr'}"><head><meta charset="utf-8"><title>TrackPlayer · ${title}</title><style>${style}</style></head><body>`+pages.map((body,i)=>`<section>
  <header dir="ltr"><img src="${logo}"><div>AA Performance<small>ABDELRHMAN ABDELKHALEK</small></div><b>TRACK<i>PLAYER</i></b></header>
  <main>${i?`<div class="heading repeat"><bdi>${esc(a.name)}</bdi>${period}</div>`:''}${body}</main>

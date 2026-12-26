@@ -1,0 +1,24 @@
+.athnav:has(button:nth-child(4)){display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px}
+.athnav:has(button:nth-child(4)) button{font-size:clamp(10px,2.65vw,13px);overflow-wrap:anywhere}
+.nutrition fieldset,.nutrition details>div,.nutFiles{display:grid;gap:12px;min-width:0}
+.nutrition details,.sharedPlan{border-radius:14px;border:1px solid var(--line);padding:14px;overflow-wrap:anywhere;background:var(--card)}
+.nutrition summary,.nutFiles label,.nutFile,.nutFile button,.nutSave{display:flex;align-items:center;gap:8px}
+.nutrition summary{cursor:pointer;list-style:none;font-size:14px;font-weight:800}
+.nutrition summary svg,.nutFile svg{color:var(--blue);flex-shrink:0}
+.nutrition summary:after{content:'+';margin-inline-start:auto;color:var(--blue);font-size:20px}
+.nutrition details[open] summary:after{content:'−'}
+.nutrition details[open] summary{margin-bottom:12px}
+.nutMetrics{display:grid;gap:12px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.nutrition label{display:flex;flex-direction:column;justify-content:space-between;gap:6px;font-size:12px;min-width:0}
+.nutrition input,.nutrition textarea{width:100%;min-width:0}
+.nutrition output,.nutrition aside{padding:12px;border-radius:10px;background:var(--tint);color:var(--blue)}
+.nutrition output{font-size:18px}
+.nutFiles label{position:relative;align-items:center;flex-direction:row;justify-content:center;border:1px dashed var(--blue);padding:14px;color:var(--blue);border-radius:10px}
+.nutFiles input[type=file]{position:absolute;inset:0;opacity:0;height:100%;cursor:pointer}
+.nutFile,.nutSave{justify-content:space-between;padding-block:10px}
+.nutFile button{min-width:0;text-align:start;white-space:normal;overflow-wrap:anywhere}
+.nutSave{background:var(--card);position:sticky;bottom:0;z-index:1;font-size:12px}
+.nutSave button{flex-shrink:0}
+.sharedPlan{margin-block:14px}
+.sharedPlan p{white-space:pre-wrap}
+@media(max-width:420px){.athnav:has(button:nth-child(4)){grid-template-columns:1fr 1fr}}

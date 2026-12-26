@@ -54,6 +54,12 @@ CREATE TABLE IF NOT EXISTS profile_links(
 );
 ALTER TABLE profile_links ADD COLUMN IF NOT EXISTS training BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE profile_links ADD COLUMN IF NOT EXISTS visibility JSONB;
+CREATE TABLE IF NOT EXISTS nutrition (
+ athlete TEXT PRIMARY KEY REFERENCES athletes, details JSONB NOT NULL, revision INTEGER NOT NULL, updated BIGINT NOT NULL, actor TEXT NOT NULL REFERENCES users);
+CREATE TABLE IF NOT EXISTS nutrition_files (
+ id TEXT PRIMARY KEY, athlete TEXT NOT NULL REFERENCES athletes, filename TEXT NOT NULL, mime TEXT NOT NULL, bytes INTEGER NOT NULL,
+ purpose TEXT NOT NULL, created BIGINT NOT NULL, actor TEXT NOT NULL REFERENCES users);
+CREATE INDEX IF NOT EXISTS nutrition_files_owner ON nutrition_files(athlete,created DESC);
 COMMIT;`)
 async function query(sql,args){
  let i=0

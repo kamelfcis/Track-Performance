@@ -53,24 +53,24 @@ export function PlayerTop({t,back,move,pos,total,actions,setActions,connection})
  </div>
 }
 
-export function Dock({page,t,go,leave,admin,offline,canAdd,labels,create,log,batch,tests,medical,injury,players,focusPlayer,logout,archive,profile,disabled}){
+export function Dock({page,t,go,leave,admin,offline,canAdd,labels,create,log,batch,tests,medical,injury,players,focusPlayer,logout,archive,profile,specialist,allowReports,allowLog,allowGroup,disabled}){
  const [panel,set]=useState(''),[query,Q]=useState('')
  const run=fn=>leave(()=>{set('');Q('');fn()})
  const more=t('More','المزيد'),quick=t('Quick actions','إجراءات سريعة')
  const choices=panel==='more'?[
- admin&&[UserRoundCheck,labels[2],()=>go(2)],[FileText,labels[4],()=>go(4)],
+ admin&&[UserRoundCheck,labels[2],()=>go(2)],allowReports&&[FileText,labels[4],()=>go(4)],
  admin&&!offline&&[History,t('Activity log','سجل النشاط'),()=>go(5,2)],
  [Settings,labels[5],()=>go(5)],admin&&!offline&&[Trash2,t('Deleted players','اللاعبون المحذوفون'),archive],
  admin&&[Trash2,t('Deleted tests','الاختبارات المحذوفة'),()=>go(3,1)],[LogOut,t('Sign out','تسجيل الخروج'),logout]
  ]:panel==='quick'?[
  [Search,t('Find player','بحث عن لاعب'),'find'],
  canAdd&&!offline&&[UserPlus,t('Add player','إضافة لاعب'),()=>create()],
- [Timer,t('Log result','سجّل نتيجة'),log],
- [Users,t('Group entry','تسجيل جماعي'),'batch'],
+ allowLog&&[Timer,t('Log result','سجّل نتيجة'),log],
+ allowGroup&&[Users,t('Group entry','تسجيل جماعي'),'batch'],
  medical&&[Scale,t('InBody','قياسات InBody'),'body'],
  injury&&[HeartPulse,t('Add injury','إضافة إصابة'),'injury']
  ]:null
- const matches=panel==='batch'?tests.filter(x=>!x.archived):players.filter(p=>panel==='find'||admin||p.medical)
+ const matches=panel==='batch'?tests.filter(x=>!x.archived):players.filter(p=>panel==='find'||admin||(panel==='body'?p.perms?.nutrition:p.perms?.injuries))
  const filtered=matches.filter(x=>(x.name+' '+(x.code||'')).toLowerCase().includes(query.trim().toLowerCase()))
  const toggle=v=>{Q('');set(panel===v?'':v)}
  useEffect(()=>{if(!panel)return
@@ -86,7 +86,7 @@ export function Dock({page,t,go,leave,admin,offline,canAdd,labels,create,log,bat
  {filtered.map(x=><button key={x.id} onClick={()=>run(()=>panel==='batch'?batch({...x,j:tests.indexOf(x)}):focusPlayer(x,panel))}>{x.name}<small>{x.code||x.unit}</small></button>)}
  {!filtered.length&&<p>{t('No matches','لا توجد نتائج')}</p>}</>}
  </div></div>}
- <div className="tpDock" role="navigation" aria-label={t('Navigation','التنقل')}>
- {[[LayoutDashboard,labels[0],0],[Users,labels[1],1],[Plus,quick,'quick'],[ClipboardList,labels[3],3],[Ellipsis,more,'more']].map(([Icon,label,k])=><button key={k} disabled={disabled} aria-label={label} aria-expanded={typeof k==='string'?panel===k:undefined} className={k==='quick'?'quickKey':(profile?1:page)===k||k==='more'&&[2,4,5].includes(page)&&!profile?'current':''} onClick={()=>typeof k==='string'?toggle(k):run(()=>go(k))}><Icon/>{k!=='quick'&&label}</button>)}
+ <div className="tpDock" style={specialist?{gridTemplateColumns:"repeat(3,1fr)"}:undefined} role="navigation" aria-label={t('Navigation','التنقل')}>
+ {[[LayoutDashboard,labels[0],0],[Users,labels[1],1],[Plus,quick,'quick'],[ClipboardList,labels[3],3],[Ellipsis,more,'more']].filter(([,label,k])=>!specialist||![0,3].includes(k)).map(([Icon,label,k])=><button key={k} disabled={disabled} aria-label={label} aria-expanded={typeof k==='string'?panel===k:undefined} className={k==='quick'?'quickKey':(profile?1:page)===k||k==='more'&&[2,4,5].includes(page)&&!profile?'current':''} onClick={()=>typeof k==='string'?toggle(k):run(()=>go(k))}><Icon/>{k!=='quick'&&label}</button>)}
  </div></>
 }

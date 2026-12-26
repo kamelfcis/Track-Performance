@@ -10,7 +10,7 @@ export function nutritionService({api,check,access,str,audit,r2,bucket}){
  const key=(id,file)=>'nutrition/'+id+'/'+file
  async function permit(u,id,lock=false){
  const a=await access(u,id,lock)
- check(u.admin||a.medical,403)
+ check(a.perms.nutrition,403)
  return a
  }
  async function authorize(u,id,version){
@@ -53,9 +53,12 @@ export function nutritionService({api,check,access,str,audit,r2,bucket}){
  }
  d.bmi=calculateBMI(d)
  for(const [k] of nutritionText)d[k]=str(b.details?.[k]??'',k==='plan'?12000:2000,0)
+ check(a.perms.manage||a.perms.body,403)
+ if(!a.perms.manage)check(nutritionText.every(([k])=>d[k]===(prev?.details[k]||'')),403)
  const updated=Date.now(),revision=b.revision+1
  const values=Object.fromEntries(metrics.map(([k])=>[k,d[k]]))
  const changed=metrics.some(([k])=>k!=='bmi'&&d[k]!== (prev?.details[k]||''))
+ check(a.perms.body||(!b.measureDay&&!changed),403)
  if(b.measureDay||((b.measureDay===undefined||prev)&&changed&&Object.values(values).some(Boolean))){
  const day=b.measureDay||bodyDay()
  check(typeof day==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(day)&&day>='1900-01-01'&&day<=bodyDay()&&Number.isFinite(Date.parse(day))&&new Date(day).toISOString().startsWith(day))
@@ -79,7 +82,7 @@ export function nutritionService({api,check,access,str,audit,r2,bucket}){
  send(res,f)
  })
  api.post(base+'/files',express.raw({type:['image/png','image/jpeg','application/pdf'],limit:'10mb'}),async({user:u,params:{id},body,query:q,headers},res)=>{
- await permit(u,id)
+ check((await permit(u,id)).perms.manage,403)
  check(r2,503)
  check(['private','plan'].includes(q.purpose)&&Buffer.isBuffer(body))
  const mime=headers['content-type']
@@ -92,6 +95,7 @@ export function nutritionService({api,check,access,str,audit,r2,bucket}){
  try{
  await transaction(async()=>{
  const a=await authorize(u,id,q.version)
+ check(a.perms.manage,403)
  const files=await list(id)
  check(files.length<50&&files.filter(f=>f.purpose==='plan').reduce((n,f)=>n+f.bytes,0)+(q.purpose==='plan'?body.length:0)<=20*1024*1024,413)
  await run('INSERT INTO nutrition_files(id,athlete,filename,mime,bytes,purpose,created,actor) VALUES(?,?,?,?,?,?,?,?)',fid,id,filename,mime,body.length,q.purpose,Date.now(),u.id)
@@ -102,6 +106,7 @@ export function nutritionService({api,check,access,str,audit,r2,bucket}){
  res.json({id:fid,filename,mime,bytes:body.length,purpose:q.purpose})
  })
  api.post(base+'/remove',async({user:u,params:{id},body:b},res)=>{
+ check((await permit(u,id)).perms.manage,403)
  const fid=str(b.file)
  check(r2,503)
  await transaction(async()=>{

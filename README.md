@@ -1,6 +1,6 @@
 # TrackPlayer
 
-Node 24, PostgreSQL, Express, React and Tailwind. Install with pnpm install and build with pnpm build. Configure .env from .env.example with a dedicated empty database and admin credentials. Run pnpm start. Use pnpm test for a temporary embedded Postgres (PGlite), simulated S3 and Chrome mobile integration test on port 58673.
+Node 24, PostgreSQL, Express, React and Tailwind. Install with pnpm install, then run `npm ci --prefix live --ignore-scripts` and build with pnpm build. Configure .env from .env.example with a dedicated empty database and admin credentials. Run pnpm start. Use pnpm test for a temporary embedded Postgres (PGlite), simulated S3 and Chrome mobile integration test on port 58673.
 
 ## Administrator
 
@@ -28,6 +28,14 @@ Copy .env.example to .env. Use the Cloudflare account ID, private bucket name an
 Only the current roster, test definitions and pending results are stored in IndexedDB. Saved result history, photos and medical notes are excluded from the roster cache. The roster expires within 30 minutes offline. Pending entries stay on that browser after logout until the same user signs in. Use trusted devices only. Local data is not separately encrypted. Browser data clearing removes unsent results. Offline devices cannot learn of revocation until reconnecting.
 
 The active app retries on reconnect, focus and every 15 seconds. Requests carry a unique result ID, the signed-in user ID and the assignment version. A conflict stays in the local queue. Review it with the administrator before discarding. Changes to coach, medical access or coach status invalidate old queued versions. There is no closed-app background delivery guarantee.
+
+## Specialist access and live updates
+
+Use Coaches → Permissions to pick a preset or configure individual capabilities. Select a player in the scope list to see effective rights. Assign specialist preserves the primary coach. A player override takes precedence over general settings. Reset that override to inherit the defaults again. Injury management includes injury records. Medical history and nutrition have separate switches. Existing medical assignments retain their previous nutrition access until customized.
+
+Deploy rights.mjs and the live directory alongside server.mjs. Install the dependencies locked in live/package-lock.json before building or starting. Allow same-origin WebSocket upgrades on /socket.io/. The current deployment uses a single Node process with in-memory Socket.IO rooms. Configure a shared adapter before scaling to multiple processes. Events tell the client to fetch authorized data. Periodic refresh remains available on connection loss.
+
+Enable device notifications in Settings → Notification preferences. Web Push uses the browser subscription and VAPID keys generated in PostgreSQL. Keep push_keys private and preserve it through database restores. Only a generic alert appears outside the app. The inbox loads the latest 300 entries and expires stored entries after 90 days. Delivery is best effort after successful responses. The audit log is separate.
 
 ## Deployment
 

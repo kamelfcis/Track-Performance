@@ -50,8 +50,8 @@ try{
  await ui.fill('[name=password]',process.env.ADMIN_PASSWORD)
  await ui.click('form button[type=submit]')
  assert.ok(await ui.locator('form[aria-busy=true] button[type=submit]').isDisabled())
- await ui.waitForSelector('nav')
- await ui.locator('nav button').nth(1).click()
+ await ui.waitForSelector('.tpDock')
+ await ui.locator('.tpDock button').nth(1).click()
  await ui.waitForSelector('.emptylist')
  admin.id='admin'
  admin.cookie='aa_session='+(await ui.context().cookies()).find(c=>c.name==='aa_session').value
@@ -130,7 +130,7 @@ try{
  await req(admin,'athletes/'+a.id,{action:'delete',version:3,revision:1})
  await req(admin,'athletes/'+a.id,{action:'restore',version:4,coach:''})
  assert.equal((await req(admin,'state')).people[0].coach,null)
- await ui.locator('nav button').nth(1).click()
+ await ui.locator('.tpDock button').nth(1).click()
  await ui.getByText('عربي',{exact:true}).click()
  await ui.getByText('إضافة لاعب',{exact:true}).click()
  await ui.setViewportSize({width:360,height:740})

@@ -73,6 +73,16 @@ INSERT INTO body_readings(athlete,day,measurements,legacy,actor,created)
  jsonb_build_object('weight',details->>'weight','height',details->>'height','bmi',details->>'bmi','smm',details->>'smm','pbf',details->>'pbf','bfm',details->>'bfm','ffm',details->>'ffm'),TRUE,actor,updated
  FROM nutrition n WHERE NOT EXISTS(SELECT 1 FROM body_readings r WHERE r.athlete=n.athlete)
  AND concat(details->>'weight',details->>'height',details->>'smm',details->>'pbf',details->>'bfm',details->>'ffm')<>'' ON CONFLICT DO NOTHING;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS rights JSONB NOT NULL DEFAULT '{}';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'custom';
+UPDATE users SET rights='{"injuries":true}'::jsonb || rights WHERE can_injuries=1 AND admin=0 AND removed=0 AND NOT (rights ? 'injuries');
+CREATE TABLE IF NOT EXISTS specialists(uid TEXT REFERENCES users, athlete TEXT REFERENCES athletes, overrides JSONB DEFAULT '{}', PRIMARY KEY(uid,athlete));
+CREATE INDEX IF NOT EXISTS specialists_by_player ON specialists(athlete);
+CREATE TABLE IF NOT EXISTS alerts(id BIGSERIAL PRIMARY KEY,recipient TEXT REFERENCES users,actor TEXT,kind TEXT,athlete TEXT,stamp BIGINT,seen BOOLEAN DEFAULT FALSE,amount INT DEFAULT 1);
+CREATE INDEX IF NOT EXISTS inbox ON alerts(recipient,id DESC);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS muted JSONB DEFAULT '[]';
+CREATE TABLE IF NOT EXISTS devices(endpoint TEXT PRIMARY KEY,uid TEXT REFERENCES users,subscription JSONB);
+CREATE TABLE IF NOT EXISTS push_keys(id INTEGER PRIMARY KEY, keys JSONB);
 COMMIT;`)
 async function query(sql,args){
  let i=0

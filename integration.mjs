@@ -683,6 +683,26 @@ try{
  await field.reload()
  await field.locator('.winner').filter({hasText:'Sami Zaki'}).first().waitFor()
  console.log('PASS dashboard figures, ties, charts, period, coach filters, scope, Arabic dark mode, profile and transfer')
+ const {preset}=await import('./rights.mjs')
+ const rolePath='permissions/'+secondTeam.id
+ const nutritionRole={role:'nutritionist',rights:preset('nutritionist')}
+ await req(secondTeam,rolePath,nutritionRole,403)
+ await req(admin,rolePath,nutritionRole)
+ const assigned=async()=> (await req(admin,'state')).people.find(p=>p.id===sprinter.id)
+ const attach=async(overrides,remove=false)=>req(admin,rolePath,{athlete:sprinter.id,version:(await assigned()).version,rights:overrides,remove})
+ await attach({})
+ const nutritionPath='athletes/'+sprinter.id+'/nutrition'
+ const menu={details:{plan:'Menu'},version:(await assigned()).version,revision:0}
+ await req(secondTeam,nutritionPath,menu)
+ assert.equal((await req(admin,nutritionPath)).details.plan,'Menu')
+ assert.equal((await req(secondTeam,'state')).people.find(p=>p.id===sprinter.id).health,undefined)
+ await req(secondTeam,'results',{...entry,id:crypto.randomUUID(),athlete:sprinter.id,version:menu.version},403)
+ await attach({manage:false,body:false})
+ await req(secondTeam,nutritionPath,{...menu,version:(await assigned()).version,revision:1},403)
+ await attach({},true)
+ await req(secondTeam,nutritionPath,null,403)
+ assert.equal((await assigned()).coach,other.id)
+ console.log('PASS role, scoped overrides, nutrition-only writes, isolation and revocation')
  await req(admin,'logout',{})
  await req(admin,'state',null,401)
  console.log('PASS offline reload, replay, transfer conflict, permission revocation, logout')

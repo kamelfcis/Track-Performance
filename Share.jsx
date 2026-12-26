@@ -34,12 +34,12 @@ export function Share({a,t,uid,log,report}){
  const msg=t('Your private AA Performance profile. Open once within 24 hours. Viewing time: ','ملفك الخاص من AA Performance. افتحه مرة واحدة خلال ٢٤ ساعة. مدة العرض ')+minutes+t(' min.',' دقيقة.')+'\n'+link
  return <><div className="sharetools">
  {log&&<button className="primary" onClick={()=>log(a.i)}><Plus/>{t('Log result','سجّل نتيجة')}</button>}
- <button aria-expanded={open} onClick={()=>{if(!open&&!link)act('status');O(!open)}}>{phone?<MessageCircle className="waicon"/>:<Share2/>}{t('Share','مشاركة')}</button>
- <button onClick={report}>{t('PDF report','تقرير PDF')}</button></div>
+ {a.perms?.share&&<button aria-expanded={open} onClick={()=>{if(!open&&!link)act('status');O(!open)}}>{phone?<MessageCircle className="waicon"/>:<Share2/>}{t('Share','مشاركة')}</button>}
+ {a.perms?.pdf&&<button onClick={report}>{t('PDF report','تقرير PDF')}</button>}</div>
  {open&&<section className="sharebox">
  <strong><ShieldCheck/>{t('Private profile · Read only','ملف خاص · عرض فقط')}</strong>
  <small>{t('Opens once within 24 hours. Each link keeps its own selection.','يفتح مرة واحدة خلال ٢٤ ساعة. الاختيارات محفوظة مع الرابط.')}</small>
- {!link?<Visibility t={t} value={visibility} set={setVisibility} medical={!!a.health} disabled={busy}/>:<small>{visibility.map(k=>t(...sections[k])).join(' · ')}</small>}
+ {!link?<Visibility t={t} value={visibility} set={setVisibility} medical={!!a.perms?.medical} nutrition={!!a.perms?.nutrition} disabled={busy}/>:<small>{visibility.map(k=>t(...sections[k])).join(' · ')}</small>}
  {active&&<p>{active.opened?t('Viewing until ','المشاهدة حتى '):t('Unused · open by ','لم يُفتح · صالح حتى ')}{new Date(active.expires).toLocaleString()} · {active.minutes} {t('min','د')}</p>}
  {busy?<span role="status"><LoaderCircle className="spin"/></span>:link?<><input aria-label="Private URL" dir="ltr" value={link} readOnly onFocus={e=>e.target.select()}/>
  <div className="sharerow">{phone&&<a className="whats" target="_blank" rel="noopener noreferrer" href={'https://wa.me/'+phone+'?text='+encodeURIComponent(msg)}><MessageCircle/> WhatsApp <b dir="ltr">+{phone}</b></a>}

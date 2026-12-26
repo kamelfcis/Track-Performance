@@ -113,7 +113,7 @@ export function Gate({children}){
  if(changed)db=await api('state')
  if(r.stop||db.user.id!==uid)return
  const until=Math.min(Date.now()+1800000,db.user.expires)
- await set('roster',{...db,user:{...db.user,phone:undefined,email:undefined,avatar:null},until,coaches:db.coaches.map(({email,...coach})=>coach),people:db.people.map(({id,name,code,club,coach,version,active})=>({id,name,code,club,coach,version,active,logs:[],photo:false}))})
+ await set('roster',{...db,user:{...db.user,phone:undefined,email:undefined,avatar:null},until,coaches:db.coaches.map(({email,...coach})=>coach),people:db.people.map(({id,name,code,club,coach,version,perms,active})=>({id,name,code,club,coach,version,perms,active,logs:[],photo:false}))})
  if(r.stop){await del('roster');return}
  C(rejected);O(false);D(db);P((await queued(uid)).length);E('')
  }catch(e){
@@ -147,7 +147,13 @@ export function Gate({children}){
  }
  async function logout(){
  if(pending&&!await ask(t('Pending results stay on this device until you sign in again. Continue?','النتائج المعلقة هتفضل على الجهاز لحد ما تدخل تاني. متابعة؟')))return
- try{await api('logout',{});await expire();location.replace('/')}catch{E(t('Reconnect to sign out securely.','اتصل بالإنترنت لتسجيل الخروج.'))}
+ try{
+ if('serviceWorker' in navigator&&'PushManager' in window)try{
+ const reg=await navigator.serviceWorker.getRegistration()
+ const sub=await reg?.pushManager.getSubscription()
+ if(sub){await api('alerts',{action:'unsubscribe',endpoint:sub.endpoint},data.user.id);await sub.unsubscribe()}
+ }catch{}
+ await api('logout',{});await expire();location.replace('/')}catch{E(t('Reconnect to sign out securely.','اتصل بالإنترنت لتسجيل الخروج.'))}
  }
  if(login)return <Login ready={db=>{r.stop=false;r.uid=db?.user.id;C([]);O(false);E('');L(false);D(db);refresh(db)}}/>
  if(!data)return <div className="tpboot" role="status"><img width="72" height="72" src="/app-192.png" alt=""/>TrackPlayer<span/><small>{t("Loading workspace…","جارٍ تحميل البيانات…")}</small></div>

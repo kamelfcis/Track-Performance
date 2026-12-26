@@ -34,11 +34,16 @@ export default function Nutrition({a,t,uid,storage,onPlanChange}){
  msg('')
  api(path).then(r=>{
  if(ignore)return
- const details=r.revision?r.details:{weight:a.bio?.weight||'',height:a.bio?.height||''}
+ const details=r.revision?r.details:a.perms.body?{weight:a.bio?.weight||'',height:a.bio?.height||''}:{}
  set({...r,details});mark(false)
  }).catch(()=>{if(!ignore)msg(t('Unable to load nutrition','تعذر تحميل بيانات التغذية'))})
  return ()=>{ignore=true}
  },[path,tick])
+ useEffect(()=>{
+ if(!data||busy||data.revision===a.nutRevision||a.nutRevision==null)return
+ if(dirty)msg(t('Nutrition changed. Your draft is preserved.','حصل تعديل في التغذية. مسودتك محفوظة في الشاشة.'))
+ else reload(n=>n+1)
+ },[a.nutRevision])
  if(!data)return <div role="status">{message?<button onClick={()=>reload(tick+1)}>{message} · {t('Retry','إعادة المحاولة')}</button>:t('Loading…','جاري التحميل…')}</div>
  const d=data.details
  const bind=k=>({name:k,value:d[k]??'',onChange:e=>{if(metrics.some(([x])=>x===k))recording(true);set({...data,details:{...d,[k]:e.target.value}});mark(true);msg('')}})
@@ -89,12 +94,13 @@ export default function Nutrition({a,t,uid,storage,onPlanChange}){
  <fieldset disabled={busy}>
  {group(Activity,t('Body Composition (InBody)','تكوين الجسم (InBody)'),<>
  <BodyHistory key={data.history.length} rows={data.history} t={t}/>
- <label>{t('Measurement date','تاريخ القياس')}<input type="date" name="measureDay" min="1900-01-01" max={bodyDay()} required value={day} onChange={e=>setDay(e.target.value)}/></label>
+ <fieldset disabled={!a.perms.body}><label>{t('Measurement date','تاريخ القياس')}<input type="date" name="measureDay" min="1900-01-01" max={bodyDay()} required value={day} onChange={e=>setDay(e.target.value)}/></label>
  <small>{t('Review all values before saving. Changes add a new record without replacing earlier readings.','راجع القيم قبل الحفظ. تعديل القياسات يضيف سجلًا جديدًا ولا يستبدل السابق.')}</small>
  <div className="nutMetrics">{metrics.map(([k,en,ar,unit])=><label key={k}>{t(en,ar)} · {unit}
  {k==='bmi'?<output>{calculateBMI(d)||'—'}</output>:<input type="number" step="any" min={['weight','height'].includes(k)?0.01:0} max={k==='pbf'?100:1000} inputMode="decimal" {...bind(k)}/>}</label>)}</div>
  <button className="primary" type="submit" disabled={!metrics.some(([k])=>k!=='bmi'&&d[k])} onClick={()=>recording(true)}>{t('Save new measurement','حفظ قياس جديد')}</button>
- <small>{t('Height and weight start from the profile. Changes here apply to InBody only.','الطول والوزن يبدأوا من الملف، والتعديل هنا خاص بقياسات InBody.')}</small></>,true)}
+ <small>{t('Height and weight start from the profile. Changes here apply to InBody only.','الطول والوزن يبدأوا من الملف، والتعديل هنا خاص بقياسات InBody.')}</small></fieldset></>,true)}
+ <fieldset disabled={!a.perms.manage}>
  {group(NotebookPen,t('Observations','الملاحظات'),text('observations'))}
  {group(HeartPulse,t('Medical Case & History','الحالة والتاريخ الطبي'),<>{ref.length>0&&<aside><b>{t('From player profile','من ملف اللاعب')}</b><p>{ref.join(' · ')}</p></aside>}{medicalNutrition.map(([k])=>text(k))}</>)}
  {group(Paperclip,t('Private files','الملفات الخاصة'),<><small>{t('Never included in player links or reports.','لا تظهر في الروابط أو التقارير.')}</small>{files('private')}</>)}
@@ -103,7 +109,7 @@ export default function Nutrition({a,t,uid,storage,onPlanChange}){
  {group(Target,t('Nutritional Goals','الأهداف الغذائية'),text('goals'))}
  {group(Utensils,t('Nutrition Plan','النظام الغذائي'),<>{text('plan')}<small>{t('Only this text and the files below can be shared. Changes revoke existing plan links. Files upload immediately.','يمكن مشاركة هذا النص والملفات أدناه فقط. تعديلها يلغي روابط النظام السابقة. الملفات تُرفع فورًا.')}</small>{files('plan')}</>)}
  </fieldset>
- <div className="nutSave"><span role="status">{message||(dirty?t('Unsaved changes','تعديلات غير محفوظة'):data.updated?new Date(data.updated).toLocaleDateString(t('en-GB','ar-EG')):'')}</span>
- <button type="submit" disabled={busy} className="primary"><Save size={16}/>{busy?t('Saving…','جاري الحفظ…'):t('Save nutrition','حفظ التغذية')}</button></div>
+ </fieldset><div className="nutSave"><span role="status">{message||(dirty?t('Unsaved changes','تعديلات غير محفوظة'):data.updated?new Date(data.updated).toLocaleDateString(t('en-GB','ar-EG')):'')}</span>
+ <button type="submit" disabled={busy||!a.perms.manage} className="primary"><Save size={16}/>{busy?t('Saving…','جاري الحفظ…'):t('Save nutrition','حفظ التغذية')}</button></div>
  </form>
 }

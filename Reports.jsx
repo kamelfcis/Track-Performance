@@ -39,7 +39,7 @@ export default function Reports({people,t,ar,data,offline,initial,pending}){
  {range===-1&&<div className="daterange"><label>{t('From','من')}<input required min="1900-01-01" max={today} type="date" name="from" value={start} onChange={e=>S(e.target.value)}/></label><label>{t('Through','إلى')}<input required min={start} max={today} type="date" name="to" value={end} onChange={e=>F(e.target.value)}/></label></div>}
  <label>{t('PDF language','لغة التقرير')}<select name="language" value={lang} onChange={e=>L(e.target.value)}><option value="en">English</option><option value="ar">العربية</option></select></label>
  <div className="reportsummary"><FileText/><div><b>{a?.name||'AA Performance'}</b><small dir="ltr">{from} — {to}</small>{a&&valid&&<small>{logs.length} {t('results','نتيجة')} · {new Set(logs.map(l=>l.test)).size} {t('tests','اختبار')}</small>}</div></div>
- {a&&<Visibility t={t} value={visibility} set={setVisibility} medical={!!a.health} disabled={busy}/>}
+ {a&&<Visibility t={t} value={visibility} set={setVisibility} medical={!!a.perms?.medical} nutrition={!!a.perms?.nutrition} disabled={busy}/>}
  <small>{t('Selected weeks include full totals. Dates use Cairo time.','الأسابيع المتداخلة تشمل الإجماليات بالكامل. التواريخ بتوقيت القاهرة.')}</small>
  {visibility.includes('results')&&a&&valid&&!logs.length&&!offline&&<small>{t('No results in this period. Any goals and weekly logs will still appear.','لا توجد نتائج في الفترة دي. الأهداف وسجلات التدريب المتاحة هتظهر في التقرير.')}</small>}
  {offline?<b>{t('Reconnect to download.','اتصل بالإنترنت لتحميل التقرير.')}</b>:pending&&<small>{t('Some results have not synced yet.','بعض النتائج لم تتم مزامنتها بعد.')}</small>}

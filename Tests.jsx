@@ -24,8 +24,8 @@ export function Catalog({initialArchive=false,data,date,t,people,admin,offline,a
  {!offline&&<div className="coverage"><div><span>{t('Players tested','اللاعبون المختبرون')}</span><b>{count} / {people.length}</b></div><div className="meter"><div style={{width:100*count/(people.length||1)+'%'}}/></div></div>}
  <div className="testDates"><small>{t('Last result','آخر نتيجة')} · {latest.has(x.id)?date(latest.get(x.id)):offline?t('Offline','غير متصل'):'—'}</small><small>{t('Test updated','تحديث الاختبار')} · {x.updated?date(Number(x.updated)):'—'}</small></div>
  <div className="testbtns">
- {!archived&&<><button className="primary" disabled={!hasActive} onClick={()=>batch(x)}><Users/>{t('Group entry','تسجيل جماعي')}</button>
- <button className="link" disabled={!hasActive} onClick={()=>log(undefined,x.j)}><Plus/>{t('Single result','نتيجة فردية')}</button></>}
+ {!archived&&<><button className="primary" disabled={!people.some(a=>a.active&&(admin||a.perms?.group))} onClick={()=>batch(x)}><Users/>{t('Group entry','تسجيل جماعي')}</button>
+ <button className="link" disabled={!people.some(a=>a.active&&(admin||a.perms?.results))} onClick={()=>log(undefined,x.j)}><Plus/>{t('Single result','نتيجة فردية')}</button></>}
  </div>
  {admin&&<div className="testmanage">{archived?<button disabled={offline} onClick={()=>edit(x,'restore')}><RotateCcw/>{t('Restore','استرجاع')}</button>:<>
  <button disabled={offline} onClick={()=>edit(x,'edit')}><Pencil/>{t('Edit','تعديل')}</button>
@@ -83,7 +83,7 @@ export function GroupEntry({test,t,people,offline,avatar,result,finish,dirtyGrou
  B(true)
  const time=Date.now()
  try{
- await result(selected.map(a=>({id:crypto.randomUUID(),athlete:a.id,test:test.id,version:a.version,time,v:+values[a.id]})))
+ await result(selected.map(a=>({id:crypto.randomUUID(),athlete:a.id,group:true,test:test.id,version:a.version,time,v:+values[a.id]})))
  finish(selected.length)
  }catch{E(t('Could not save on this device. Keep the form open and check free space.','تعذر الحفظ على الجهاز. تأكد من المساحة قبل إغلاق النموذج.'));B(false)}
  }

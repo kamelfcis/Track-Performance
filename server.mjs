@@ -1,3 +1,5 @@
+import {track,signal,start,inbox} from './live/events.mjs'
+import {rights,roles,permissions} from './rights.mjs'
 import {nutritionService} from './nutrition-service.mjs'
 import {sections,profileBlocks,defaults} from './visibility.mjs'
 import {normalizePhone,nations} from './player-data.mjs'
@@ -16,9 +18,9 @@ const secure=origin.startsWith('https://')
 const viewOrigin=origin==='https://trackplayer.abdelrhmanabdelkhalek.com'?'https://view.trackplayer.abdelrhmanabdelkhalek.com':origin
 if(!secure&&(origin!=='http://127.0.0.1:'+port||env.NODE_ENV==='production'))throw Error('HTTPS origin required')
 const token=()=>randomBytes(32).toString('hex'),hash=x=>createHash('sha256').update(x).digest('hex')
-const audit=async(actor,event,target='',subject=null,changed=null)=>run(
+const audit=async(actor,event,target='',subject=null,changed=null)=>{signal(actor,event,target,changed);return run(
  'INSERT INTO audit(time,actor,event,target,who,subject,changed) VALUES(?,?,?,?,(SELECT name FROM users WHERE id=?),?,?)',
- Date.now(),actor,event,target,actor,subject,changed)
+ Date.now(),actor,event,target,actor,subject,changed)}
 function check(ok,status=400){if(!ok)throw Object.assign(Error(),{status})}
 const playerCode=a=>'TP-'+String(a.rowid).padStart(5,'0')
 function str(x,max=100,min=1){check(typeof x==='string'&&x.trim().length>=min&&x.trim().length<=max);return x.trim()}
@@ -44,6 +46,7 @@ const app=express(),api=express.Router()
 app.disable('x-powered-by')
 app.use(helmet({strictTransportSecurity:secure?undefined:false,contentSecurityPolicy:{directives:{'img-src':["'self'",'data:','blob:'],'upgrade-insecure-requests':secure?[]:null,'frame-ancestors':["'none'"]}}}))
 app.use('/api',api)
+api.use(track)
 api.use(async(req,res,next)=>{
  res.set('Cache-Control','no-store')
  const guestRoute=viewOrigin!==origin&&req.method==='POST'&&/^\/viewer\/(open|read|close)$/.test(req.path)&&req.headers.origin===viewOrigin
@@ -66,7 +69,7 @@ async function session(req,res,id,salt){
  check(await run('INSERT INTO sessions SELECT ?,id,?::bigint,?::bigint FROM users WHERE id=? AND enabled=1 AND salt=? AND pw IS NOT NULL',hash(raw),now+28800000,now,id,salt),401)
  res.cookie(cookie,raw,{...opts,maxAge:28800000})
  await audit(id,'login')
- const user=await one('SELECT id,name,email,phone,admin,can_add,can_edit,can_injuries,avatar FROM users WHERE id=? AND enabled=1',id)
+ const user=await one('SELECT id,name,email,phone,admin,can_add,can_edit,can_injuries,role,rights,avatar FROM users WHERE id=? AND enabled=1',id)
  check(user,401)
  res.json({ok:true,state:await dashboard({...user,expires:now+28800000})})
 }
@@ -115,7 +118,7 @@ api.post('/touch',async(req,res)=>{
  check(await run('UPDATE sessions SET seen=? WHERE sid=? AND uid=? AND expires>? AND seen>?',now,sid(req),req.headers['x-user']||'',now,now-1800000),401)
  res.json({ok:true})
 })
-const validView=' FROM profile_links p JOIN athletes a ON a.id=p.athlete JOIN users u ON p.issuer=u.id WHERE NOT a.archived AND a.version=p.version AND a.revision=p.revision AND u.enabled=1 AND (u.admin=1 OR a.coach=u.id) AND p.expires>?'
+const validView=' FROM profile_links p JOIN athletes a ON a.id=p.athlete JOIN users u ON p.issuer=u.id WHERE NOT a.archived AND a.version=p.version AND a.revision=p.revision AND u.enabled=1 AND (u.admin=1 OR a.coach=u.id OR EXISTS(SELECT 1 FROM specialists sp WHERE sp.uid=u.id AND sp.athlete=a.id)) AND p.expires>?'
 const viewKey=value=>{check(typeof value==='string'&&/^[a-f0-9]{64}$/.test(value),410);return hash(value)}
 api.post('/viewer/open',rateLimit({windowMs:60000,limit:90,skipSuccessfulRequests:true,legacyHeaders:false}),async({body},res)=>{
  // Bind retries to this browser's random opening attempt, without extending expiry.
@@ -142,7 +145,9 @@ api.post('/viewer/close',async({body},res)=>{
 function visibility(value,u,a){
  check(Array.isArray(value)&&value.length>0&&value.length<=Object.keys(sections).length&&value.every(k=>typeof k==='string'&&Object.hasOwn(sections,k)))
  check(!value.includes('notes')||value.includes('weekly'))
- check(!(value.includes('injuries')||value.includes('inbody')||value.includes('plan'))||u.admin||a.medical,403)
+ check(!value.includes('injuries')||a.perms.medical,403)
+ check(!(value.includes('inbody')||value.includes('plan'))||a.perms.nutrition,403)
+ check(u.admin||a.perms.performance||!value.some(k=>['results','weekly','notes','goals'].includes(k)),403)
  return [...new Set(value)]
 }
 function visibleTraining(items,options){
@@ -211,14 +216,24 @@ api.post('/viewer/read',async({body},res)=>{
 })
 api.use(async(req,res,next)=>{
  const s=sid(req),now=Date.now()
- req.user=await one('SELECT id,name,email,phone,admin,can_add,can_edit,can_injuries,avatar,expires FROM sessions JOIN users ON users.id=uid WHERE sid=? AND enabled=1 AND pw IS NOT NULL AND expires>? AND seen>?',s,now,now-1800000)
+ req.user=await one('SELECT id,name,email,phone,admin,can_add,can_edit,can_injuries,role,rights,avatar,expires FROM sessions JOIN users ON users.id=uid WHERE sid=? AND enabled=1 AND pw IS NOT NULL AND expires>? AND seen>?',s,now,now-1800000)
  check(req.user,401)
  if(req.method!=='GET'){check(req.headers['x-user']===req.user.id,403);await run('UPDATE sessions SET seen=? WHERE sid=?',now,s)}
  next()
 })
+inbox(api,check)
 async function access(u,id,lock=false){
  const a=await one('SELECT * FROM athletes WHERE id=?'+(lock?' FOR UPDATE':''),id)
- check(a&&!a.archived&&(u.admin||a.coach===u.id),403);return a
+ check(a&&!a.archived,403)
+ const spec=u.admin?null:await one('SELECT overrides FROM specialists WHERE uid=? AND athlete=?',u.id,id)
+ if(!u.admin){
+ const current=await one('SELECT rights,can_edit,can_injuries,can_add FROM users WHERE id=? AND enabled=1 AND removed=0',u.id)
+ check(current,403)
+ u={...u,...current}
+ }
+ check(u.admin||a.coach===u.id||spec,403)
+ a.perms=rights(u,a.coach===u.id?a:{},spec?.overrides)
+ return a
 }
 const nutrition=nutritionService({api,check,access,str,audit,r2,bucket})
 api.get('/account/avatar',async({user:u,query},res)=>{
@@ -242,6 +257,7 @@ api.post('/account/avatar',express.raw({type:'image/jpeg',limit:'2mb'}),async({u
 })
 api.post('/share/:id',async({params,user,body},res)=>res.json(await transaction(async()=>{
  const a=await access(user,params.id,true)
+ check(a.perms.share,403)
  const id=a.id
  if(body.action==='status'){
  const p=await one('SELECT p.expires,p.minutes,p.viewer IS NOT NULL AS opened'+validView+' AND p.athlete=?',Date.now(),id)
@@ -254,6 +270,7 @@ api.post('/share/:id',async({params,user,body},res)=>res.json(await transaction(
  }
  check(body.action==='issue'&&[5,15,30,60].includes(body.minutes))
  check(a.version===body.version&&a.revision===body.revision,409)
+ if(!user.admin&&!a.perms.performance)check(body.visibility,403)
  const view=body.visibility===undefined?null:visibility(body.visibility,user,a)
  const key=token(),expires=Date.now()+86400000
  await run('DELETE FROM profile_links WHERE athlete=?',id)
@@ -264,19 +281,29 @@ api.post('/share/:id',async({params,user,body},res)=>res.json(await transaction(
 
 async function dashboard(u){
  u.avatar=u.avatar?.split('/').pop()||null
- const people=await all('SELECT * FROM athletes WHERE NOT archived AND (?=1 OR coach=?) ORDER BY rowid DESC',u.admin,u.id)
+ const specs=await all('SELECT * FROM specialists WHERE ?=1 OR uid=?',u.admin,u.id)
+ const people=await all('SELECT * FROM athletes WHERE NOT archived AND (?=1 OR coach=? OR id IN (SELECT athlete FROM specialists WHERE uid=?)) ORDER BY rowid DESC',u.admin,u.id,u.id)
  const byId=new Map()
+ const revisions=new Map((await all("SELECT athlete,revision FROM nutrition")).map(x=>[x.athlete,x.revision]))
  for(const a of people){
- if(!u.admin&&!a.medical){delete a.note;delete a.health}
+ const links=specs.filter(x=>x.athlete===a.id)
+ if(u.admin)a.specialists=links
+ a.perms=rights(u,a.coach===u.id?a:{},links[0]?.overrides)
+ if(!u.admin){
+ a.medical=a.perms.medical
+ if(!a.perms.medical){delete a.note;if(a.perms.injuries)a.health={injuries:a.health?.injuries||[]};else delete a.health}
+ if(!a.perms.performance&&!a.perms.edit&&!a.perms.share&&!a.perms.pdf)a.bio={dob:a.bio?.dob,gender:a.bio?.gender}
+ }
+ if(a.perms.nutrition)a.nutRevision=revisions.get(a.id)||0
  a.code=playerCode(a)
  a.portrait=a.photo?.split('/').pop()
  a.photo=!!a.photo
  a.logs=[]
  byId.set(a.id,a)
  }
- const logs=await all('SELECT r.id,r.revision,r.athlete,r.test,r.value AS v,r.time,users.name AS "by" FROM results r JOIN users ON users.id=r.uid JOIN athletes a ON a.id=r.athlete WHERE NOT r.deleted AND NOT a.archived AND (?=1 OR a.coach=?) ORDER BY r.time DESC,r.received DESC',u.admin,u.id)
- for(const {athlete,...l} of logs)byId.get(athlete)?.logs.push(l)
- return {user:u,people,coaches:await all('SELECT id,name,email,enabled,can_add,can_edit,can_injuries,resetting,pw IS NOT NULL AS active,until FROM users WHERE admin=0 AND removed=0 AND (?=1 OR id=?) ORDER BY rowid',u.admin,u.id),tests:await all('SELECT * FROM tests ORDER BY rowid'),storage:!!r2}
+ const logs=await all('SELECT r.id,r.revision,r.athlete,r.test,r.value AS v,r.time,users.name AS "by" FROM results r JOIN users ON users.id=r.uid JOIN athletes a ON a.id=r.athlete WHERE NOT r.deleted AND NOT a.archived AND (?=1 OR a.coach=? OR a.id IN (SELECT athlete FROM specialists WHERE uid=?)) ORDER BY r.time DESC,r.received DESC',u.admin,u.id,u.id)
+ for(const {athlete,...l} of logs)if(u.admin||byId.get(athlete)?.perms.performance)byId.get(athlete)?.logs.push(l)
+ return {user:u,people,coaches:await all('SELECT id,name,email,enabled,can_add,can_edit,can_injuries,role,rights,resetting,pw IS NOT NULL AS active,until FROM users WHERE admin=0 AND removed=0 AND (?=1 OR id=?) ORDER BY rowid',u.admin,u.id),tests:await all('SELECT * FROM tests ORDER BY rowid'),storage:!!r2}
 }
 api.get('/state',async({user:u},res)=>res.json(await dashboard(u)))
 const accountLimit=rateLimit({windowMs:600000,limit:8,skipSuccessfulRequests:true,keyGenerator:req=>req.user.id,legacyHeaders:false})
@@ -320,10 +347,11 @@ api.post('/account',accountLimit,async(req,res)=>{
  }
  res.json({ok:true})
 })
-async function saveResult(u,b){
+async function saveResult(u,b,batch=false){
  return transaction(async()=>{
  check(typeof b.id==='string'&&/^[a-f0-9-]{36}$/.test(b.id)&&typeof b.athlete==='string'&&typeof b.test==='string')
  const a=await access(u,b.athlete,true)
+ check(batch&&b.group?a.perms.group:a.perms.results,403)
  check(a.version===b.version,409)
  check(Number.isFinite(b.v)&&b.v>0&&b.v<=1e7&&Number.isSafeInteger(b.time)&&b.time>0&&b.time<=Date.now()+300000)
  const test=await one('SELECT name,unit,archived FROM tests WHERE id=? FOR SHARE',b.test)
@@ -345,7 +373,7 @@ api.post('/results/batch',async({user,body},res)=>{
  for(const item of body.items){
  try{
  check(item&&typeof item==='object')
- await saveResult(user,item)
+ await saveResult(user,item,true)
  statuses.push(200)
  }catch(e){
  if(![400,403,409].includes(e.status))throw e
@@ -382,6 +410,7 @@ async function generateReport(req,res){
  const {user:u,params:{id},body:{from,to,lang}}=req
  check(validRange(from,to)&&['ar','en'].includes(lang))
  const a=await access(u,id)
+ check(a.perms.pdf,403)
  const view=visibility(req.body.visibility??defaults,u,a)
  const coach=await one('SELECT name FROM users WHERE id=?',a.coach)
  const rows=await all('SELECT r.time,r.test,r.value AS v,t.name,t.unit,t.up,t.archived,u.name AS recorder FROM results r JOIN tests t ON r.test=t.id JOIN users u ON r.uid=u.id WHERE NOT r.deleted AND athlete=? AND r.time>=? AND r.time<? ORDER BY r.time,r.received',id,Date.parse(from)-86400000,Date.parse(to)+86400000)
@@ -399,8 +428,9 @@ async function generateReport(req,res){
  const now=Date.now()
  check(await one('SELECT uid FROM sessions JOIN users ON users.id=uid WHERE sid=? AND uid=? AND enabled=1 AND expires>? AND seen>?',sid(req),u.id,now,now-1800000),401)
  const fresh=await access(u,id)
- if(inbody)check((u.admin||fresh.medical)&&JSON.stringify(inbody)===JSON.stringify(await nutrition.readings(id,from,to)),409)
- if(plan)check((u.admin||fresh.medical)&&JSON.stringify(plan)===JSON.stringify(await nutrition.plan(id)),409)
+ check(fresh.perms.pdf,403);visibility(view,u,fresh)
+ if(inbody)check((fresh.perms.nutrition)&&JSON.stringify(inbody)===JSON.stringify(await nutrition.readings(id,from,to)),409)
+ if(plan)check((fresh.perms.nutrition)&&JSON.stringify(plan)===JSON.stringify(await nutrition.plan(id)),409)
  check(a.version===fresh.version&&a.revision===fresh.revision&&a.photo===fresh.photo,409)
  await audit(u.id,'report '+from+' '+to+' '+lang,id,a.name)
  res.attachment('TrackPlayer-'+from+'-'+to+'.pdf').type('application/pdf').send(pdf)
@@ -412,7 +442,8 @@ function trainingDay(day){
  return day
 }
 api.get('/athletes/:id/training',async({user:u,params:{id},query:q},res)=>{
- await access(u,id)
+ const a=await access(u,id)
+ check(q.kind==='session'?a.perms.weekly:a.perms.goals,403)
  const from=trainingDay(q.from),to=trainingDay(q.to)
  check(['session','goal'].includes(q.kind)&&from<=to&&Date.parse(to)-Date.parse(from)<=31*86400000)
  res.json(await all('SELECT id,day,payload,revision FROM player_training WHERE athlete=? AND kind=? AND NOT removed AND day BETWEEN ? AND ? ORDER BY day DESC,updated DESC',id,q.kind,from,to))
@@ -421,6 +452,7 @@ api.post('/athletes/:id/training',async({user:u,params:{id},body:b},res)=>res.js
  const a=await access(u,id,true)
  check(a.active&&a.version===b.version,409)
  const kind=b.kind
+ check(kind==='session'?a.perms.weekly:a.perms.goals,403)
  check(['session','goal'].includes(kind))
  const itemId=b.id?str(b.id):randomUUID()
  const old=b.id?await one('SELECT * FROM player_training WHERE id=? AND athlete=? AND kind=? AND NOT removed FOR UPDATE',itemId,id,kind):null
@@ -466,10 +498,14 @@ api.get('/athletes/:id/history',async({user:u,params:{id},query},res)=>{
  LEFT JOIN results r ON l.event='result' AND r.id=l.target AND r.athlete=?
  LEFT JOIN tests t ON t.id=r.test
  WHERE l.seq < ? AND (r.id IS NOT NULL OR (l.target=? AND ((?=1 AND l.event IN ('injury added','injury edited','inbody recorded','nutrition saved','nutrition upload','nutrition removed')) OR l.event IN ('result edited','result restored','result deleted','photo','athlete edit','athlete delete','athlete restore','share issued','share opened','share revoked') OR l.event LIKE 'assignment %' OR l.event LIKE 'created athlete %' OR l.event LIKE 'goal %' OR l.event LIKE 'session %' OR l.event LIKE 'report %')))
- ORDER BY l.seq DESC LIMIT 41`,id,before,id,+(!!u.admin||!!a.medical))
+ ORDER BY l.seq DESC LIMIT 41`,id,before,id,+(a.perms.medical||a.perms.injuries||a.perms.nutrition))
  const more=rows.length>40
  if(more)rows.pop()
- if(!u.admin&&!a.medical)for(const row of rows)row.changed=row.changed?.split(',').filter(k=>k!=='medical').join(',')
+ if(!u.admin)for(let i=rows.length-1;i>=0;i--){
+ const e=rows[i].event
+ if((/^(nutrition|inbody)/.test(e)&&!a.perms.nutrition)||(/^injury/.test(e)&&!a.perms.medical&&!a.perms.injuries)||(/^(result|goal|session)/.test(e)&&!a.perms.performance))rows.splice(i,1)
+ }
+ if(!a.perms.medical)for(const row of rows)row.changed=row.changed?.split(',').filter(k=>k!=='medical').join(',')
  res.json({rows,more})
 })
 api.get('/photo/:id',async({user:u,params},res)=>{
@@ -494,9 +530,8 @@ function injuryFields(r){
  return {date:when,returnDate,time,pain,name:str(r.name,150),location:str(r.location??'',150,0),mechanism:str(r.mechanism??'',1000,0)}
 }
 api.post('/athletes/:id/injuries',async({user:u,params:{id},body:b},res)=>res.json(await transaction(async()=>{
- if(!u.admin)check(await one('SELECT id FROM users WHERE id=? AND enabled=1 AND removed=0 AND can_injuries=1 FOR UPDATE',u.id),403)
  const a=await access(u,id,true)
- check(u.admin||a.medical,403)
+ check(a.perms.injuries,403)
  check(b&&['add','edit'].includes(b.action)&&Object.keys(b).every(k=>['action','version','revision','index','injury'].includes(k)),403)
  check(b.version===a.version&&b.revision===a.revision,409)
  const injuries=[...(a.health?.injuries||[])]
@@ -568,7 +603,12 @@ api.post('/athletes',express.json({limit:'3mb'}),async({body:b,user:u},res)=>{
  check(coach===null?u.admin:c&&(u.admin||c.can_add),403)
  const medical=!!coach&&!!b.medical
  if(b.id){
- check((await access(u,id,true)).version===b.version,409)
+ const prior=await access(u,id,true)
+ check(prior.version===b.version,409)
+ if(prior.coach!==coach){
+ if(prior.coach)await audit(u.id,'unassigned',id,prior.name,prior.coach)
+ await run('DELETE FROM specialists WHERE athlete=? AND (uid=? OR uid=?)',id,prior.coach,coach)
+ }
  await run('UPDATE athletes SET coach=?,medical=?,version=version+1 WHERE id=?',coach,+medical,id)
   }else{
  check(!b.nationality||nations.includes(b.nationality))
@@ -596,7 +636,6 @@ async function requireEdit(u){
 api.post('/athletes/:id',async({body:b,user:u,params:{id}},res)=>res.json(await transaction(async()=>{
  if(!u.admin){
  check(b.action==='edit'&&!['coach','medical','health','history','injuries','allergies','conditions','medications','note','photo','photoData'].some(k=>k in b),403)
- await requireEdit(u)
  }
  let changed=null
  if(b.action==='restore'){
@@ -605,8 +644,13 @@ api.post('/athletes/:id',async({body:b,user:u,params:{id}},res)=>res.json(await 
  check(await run('UPDATE athletes SET archived=false,coach=?,medical=0,version=version+1 WHERE archived AND id=? AND version=?',owner,id,b.version),409)
  }else{
  const a=await access(u,id,true)
+ check(a.perms.edit,403)
  check(a.version===b.version&&a.revision===b.revision,409)
- if(b.action==='delete')await run('UPDATE athletes SET archived=true,medical=0,version=version+1 WHERE id=?',id)
+ if(b.action==='delete'){
+ for(const x of await all('SELECT uid FROM specialists WHERE athlete=?',id))if(x.uid!==a.coach)await audit(u.id,'unassigned',id,a.name,x.uid)
+ await run('DELETE FROM specialists WHERE athlete=?',id)
+ await run('UPDATE athletes SET archived=true,medical=0,version=version+1 WHERE id=?',id)
+ }
  else{
  check(b.action==='edit')
  if(b.active!==undefined)await setActivity(id,b.active)
@@ -626,15 +670,15 @@ api.post('/athletes/:id',async({body:b,user:u,params:{id}},res)=>res.json(await 
  return {ok:true}
 })))
 api.post('/photo/:id',express.raw({type:'image/jpeg',limit:'2mb'}),async({user:u,body,params},res)=>{
- check(u.admin||u.can_edit,403)
+ check((await access(u,params.id)).perms.photo,403)
  const a=await access(u,params.id);check(r2,503)
  check(Buffer.isBuffer(body)&&body[0]===255&&body[1]===216&&body[2]===255&&body.at(-2)===255&&body.at(-1)===217)
  const Key='athletes/'+a.id+'/'+randomUUID()+'.jpg'
  await r2.send(new PutObjectCommand({Bucket:bucket,Key,Body:body,ContentType:'image/jpeg'}))
  try{
  await transaction(async()=>{
- await requireEdit(u)
  const current=await access(u,a.id,true)
+ check(current.perms.photo,403)
  check(current.version===a.version&&current.photo===a.photo,409)
  await run('UPDATE athletes SET photo=? WHERE id=?',Key,a.id)
  await audit(u.id,'photo',a.id,current.name)
@@ -647,6 +691,29 @@ api.post('/photo/:id',express.raw({type:'image/jpeg',limit:'2mb'}),async({user:u
  res.json({ok:true})
 })
 api.use(async(req,res,next)=>{check(req.user.admin,403);next()})
+api.post('/permissions/:id',async({user,params:{id},body:b},res)=>res.json(await transaction(async()=>{
+ const c=await one('SELECT * FROM users WHERE id=? AND admin=0 AND removed=0 FOR UPDATE',id)
+ check(c,404)
+ const config=b.rights||{}
+ check(typeof config==='object'&&!Array.isArray(config)&&Object.entries(config).every(([k,v])=>Object.hasOwn(permissions,k)&&typeof v==='boolean'))
+ if(b.athlete){
+ const a=await access(user,b.athlete,true)
+ check(a.version===b.version,409)
+ check(!('add' in config))
+ if(b.remove)await run('DELETE FROM specialists WHERE uid=? AND athlete=?',id,a.id)
+ else await run('INSERT INTO specialists(uid,athlete,overrides) VALUES(?,?,?) ON CONFLICT(uid,athlete) DO UPDATE SET overrides=excluded.overrides',id,a.id,JSON.stringify(config))
+ await run('UPDATE athletes SET version=version+1 WHERE id=?',a.id)
+ await run('DELETE FROM profile_links WHERE athlete=?',a.id)
+ await audit(user.id,b.remove?'specialist removed':'specialist assigned',a.id,c.name,id)
+ }else{
+ check(Object.hasOwn(roles,b.role))
+ const p=rights({...c,rights:config})
+ await run('UPDATE users SET rights=?,role=?,can_add=?,can_edit=?,can_injuries=? WHERE id=?',JSON.stringify(config),b.role,+p.add,+p.edit,+p.injuries,id)
+ await run('DELETE FROM profile_links WHERE issuer=?',id)
+ await audit(user.id,'permissions',id,c.name)
+ }
+ return {ok:true}
+})))
 api.post('/coaches/:id/reset',accountLimit,async(req,res)=>{
  const salt=await confirmPassword(req)
  const id=req.params.id,raw=token()
@@ -711,6 +778,8 @@ api.post('/coaches/:id',async({body:b,user:u,params:{id}},res)=>res.json(await t
  await run('UPDATE users SET can_add=? WHERE id=?',+b.allow,id)
  }else if(b.action==='delete'){
  check(!await one('SELECT id FROM athletes WHERE coach=? AND NOT archived LIMIT 1',id),409)
+ await run('DELETE FROM devices WHERE uid=?',id)
+ await run('DELETE FROM specialists WHERE uid=?',id)
  await run('UPDATE users SET removed=1,enabled=0,pw=NULL,salt=NULL,email=?,invite=NULL,until=NULL WHERE id=?','deleted:'+id,id)
  await run('DELETE FROM sessions WHERE uid=?',id)
  }else if(b.action==='invite'){
@@ -720,8 +789,19 @@ api.post('/coaches/:id',async({body:b,user:u,params:{id}},res)=>res.json(await t
  }else{
  check(!b.action&&typeof b.enabled==='boolean')
  await run('UPDATE users SET enabled=?,invite=NULL WHERE id=?',+b.enabled,id)
+ if(!b.enabled){
+ await run('DELETE FROM devices WHERE uid=?',id)
+ await run('DELETE FROM profile_links WHERE issuer=?',id)
+ }
  await run('DELETE FROM sessions WHERE uid=?',id)
- await run('UPDATE athletes SET version=version+1 WHERE coach=?',id)
+ await run('UPDATE athletes SET version=version+1 WHERE coach=? OR id IN (SELECT athlete FROM specialists WHERE uid=?)',id,id)
+ }
+ if(['permission','editPermission','injuryPermission'].includes(b.action)){
+ const key={permission:'add',editPermission:'edit',injuryPermission:'injuries'}[b.action]
+ const updated={...c.rights}
+ if(key!=='injuries'||key in updated)updated[key]=b.allow
+ await run('UPDATE users SET rights=? WHERE id=?',JSON.stringify(updated),id)
+ await run('DELETE FROM profile_links WHERE issuer=?',id)
  }
  await audit(u.id,b.action==='injuryPermission'?'can_injuries='+b.allow:b.action==='editPermission'?'can_edit='+b.allow:b.action==='permission'?'can_add='+b.allow:b.action||(b.enabled?'enable':'disable'),id,b.action==='edit'&&c.name!==b.name?c.name+' → '+str(b.name):c.name)
  return {link}
@@ -797,3 +877,5 @@ export const server=app.listen(port,'127.0.0.1',()=>console.log(origin))
 // Keep origin sockets available beyond the upstream idle window.
 server.keepAliveTimeout=100000
 server.headersTimeout=110000
+
+await start(server,origin,sid)

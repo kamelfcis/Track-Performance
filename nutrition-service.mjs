@@ -1,3 +1,4 @@
+import {diff} from './changes.mjs'
 import {bodyDay} from './body-trend.mjs'
 import express from 'express'
 import {randomUUID} from 'node:crypto'
@@ -64,7 +65,7 @@ export function nutritionService({api,check,access,str,audit,r2,bucket}){
  check(typeof day==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(day)&&day>='1900-01-01'&&day<=bodyDay()&&Number.isFinite(Date.parse(day))&&new Date(day).toISOString().startsWith(day))
  check(Object.values(values).some(Boolean))
  await run('INSERT INTO body_readings(athlete,day,measurements,actor,created) VALUES(?,?,?,?,?)',id,day,JSON.stringify(values),u.id,updated)
- await audit(u.id,'inbody recorded',id,a.name)
+ await audit(u.id,'inbody recorded',id,a.name,null,null,diff('nutrition',Object.fromEntries(metrics.map(([k])=>[k,prev?.details[k]??''])),values))
  await run("DELETE FROM profile_links WHERE athlete=? AND visibility @> '[\"inbody\"]'::jsonb",id)
  }
  const history=await readings(id)
@@ -72,7 +73,7 @@ export function nutritionService({api,check,access,str,audit,r2,bucket}){
  if(history.length)Object.assign(d,history.at(-1).values)
  await run('INSERT INTO nutrition(athlete,details,revision,updated,actor) VALUES(?,?,?,?,?) ON CONFLICT(athlete) DO UPDATE SET details=excluded.details,revision=excluded.revision,updated=excluded.updated,actor=excluded.actor',id,JSON.stringify(d),revision,updated,u.id)
  if((prev?.details.plan||'')!==d.plan)await revoke(id)
- await audit(u.id,'nutrition saved',id,a.name,null,nutritionText.find(([k])=>(prev?.details[k]||'')!==d[k])?.[0]||'weight')
+ await audit(u.id,'nutrition saved',id,a.name,null,nutritionText.find(([k])=>(prev?.details[k]||'')!==d[k])?.[0]||'weight',diff('nutrition',prev?.details,d).filter(x=>!metrics.some(([k])=>k===x.field)))
  return {revision,updated,details:d,history}
  })))
  api.get(base+'/files/:file',async({user:u,params:{id,file:fid}},res)=>{
@@ -100,7 +101,7 @@ export function nutritionService({api,check,access,str,audit,r2,bucket}){
  check(files.length<50&&files.filter(f=>f.purpose==='plan').reduce((n,f)=>n+f.bytes,0)+(q.purpose==='plan'?body.length:0)<=20*1024*1024,413)
  await run('INSERT INTO nutrition_files(id,athlete,filename,mime,bytes,purpose,created,actor) VALUES(?,?,?,?,?,?,?,?)',fid,id,filename,mime,body.length,q.purpose,Date.now(),u.id)
  if(q.purpose==='plan')await revoke(id)
- await audit(u.id,'nutrition upload',id,a.name,null,q.purpose==='plan'?'plan':'files')
+ await audit(u.id,'nutrition upload',id,a.name,null,q.purpose==='plan'?'plan':'files',diff('nutrition',{},{filename}))
  })
  }catch(e){await r2.send(new DeleteObjectCommand({Bucket:bucket,Key})).catch(()=>audit(u.id,'cleanup',Key));throw e}
  res.json({id:fid,filename,mime,bytes:body.length,purpose:q.purpose})
@@ -111,10 +112,10 @@ export function nutritionService({api,check,access,str,audit,r2,bucket}){
  check(r2,503)
  await transaction(async()=>{
  const a=await authorize(u,id,b.version)
- const f=await one('DELETE FROM nutrition_files WHERE athlete=? AND id=? RETURNING purpose',id,fid)
+ const f=await one('DELETE FROM nutrition_files WHERE athlete=? AND id=? RETURNING purpose,filename',id,fid)
  check(f,404)
  if(f.purpose==='plan')await revoke(id)
- await audit(u.id,'nutrition removed',id,a.name,null,f.purpose==='plan'?'plan':'files')
+ await audit(u.id,'nutrition removed',id,a.name,null,f.purpose==='plan'?'plan':'files',diff('nutrition',{filename:f.filename},{}))
  })
  const Key=key(id,fid)
  await r2.send(new DeleteObjectCommand({Bucket:bucket,Key})).catch(()=>audit(u.id,'cleanup',Key))

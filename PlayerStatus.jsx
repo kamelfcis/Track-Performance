@@ -2,7 +2,9 @@ import React from 'react'
 import {Users,UserCheck,UserMinus} from 'lucide-react'
 import './status.css'
 
-export function PlayerStatus({active,t}){
+export function PlayerStatus({active,t,toggle,busy}){
+ if(toggle)return <button type="button" className="playerStatus" role="switch" aria-checked={active} aria-label={t('Active player','اللاعب نشط')} disabled={busy} data-active={active} onClick={toggle}>
+ {active?t('Active','نشط'):t('Inactive','غير نشط')}<i aria-hidden="true"/></button>
  return <span className="playerStatus" data-active={active}>{active?t('Active','نشط'):t('Inactive','غير نشط')}</span>
 }
 

@@ -16,10 +16,10 @@ export default function Training({focus,a,data,t,date,weekly}){
  const failed=t('Could not load data.','تعذر تحميل البيانات.')
  useEffect(()=>{
  let ignore=false
- setRows(null);warn('');edit(null)
+ if(!draft){setRows(null);warn('')}
  api(path+'?kind='+kind+'&from='+from+'&to='+to).then(r=>{if(!ignore)setRows(r)}).catch(()=>{if(!ignore)warn(failed)})
  return ()=>{ignore=true}
- },[path,from,to,tick])
+ },[path,from,to,tick,a.stamp])
  const week=rows?.[0],p=week?.payload
  const start=r=>{warn('');edit({id:r?.id,revision:r?.revision,completed:0,missed:0,reason:'',notes:'',test:'',text:'',target:'',done:false,...r?.payload})}
  const field=(name)=>({value:draft[name],onChange:e=>edit({...draft,[name]:e.target.value})})

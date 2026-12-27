@@ -29,21 +29,21 @@ export default function Nutrition({focus,a,t,uid,storage,onPlanChange}){
  const [day,setDay]=useState(bodyDay),[record,recording]=useState(false)
  const path='athletes/'+a.id+'/nutrition'
  const [data,set]=useState(null),[busy,lock]=useState(false),[message,msg]=useState(''),[tick,reload]=useState(0),[dirty,mark]=useState(false)
+ const dirtyRef=React.useRef(false);dirtyRef.current=dirty
  useEffect(()=>{
  let ignore=false
  msg('')
  api(path).then(r=>{
  if(ignore)return
  const details=r.revision?r.details:a.perms.body?{weight:a.bio?.weight||'',height:a.bio?.height||''}:{}
- set({...r,details});mark(false)
+ set(current=>current&&current.revision>r.revision?current:current&&dirtyRef.current?{...current,files:r.files}:{...r,details})
  }).catch(()=>{if(!ignore)msg(t('Unable to load nutrition','تعذر تحميل بيانات التغذية'))})
  return ()=>{ignore=true}
- },[path,tick])
+ },[path,tick,a.stamp,a.perms.body])
  useEffect(()=>{
- if(!data||busy||data.revision===a.nutRevision||a.nutRevision==null)return
+ if(!data||busy||a.nutRevision==null||data.revision>=a.nutRevision)return
  if(dirty)msg(t('Nutrition changed. Your draft is preserved.','حصل تعديل في التغذية. مسودتك محفوظة في الشاشة.'))
- else reload(n=>n+1)
- },[a.nutRevision])
+ },[a.nutRevision,busy,dirty,a.stamp])
  useEffect(()=>{
  if(!data||!focus)return
  const root=document.querySelector('.nutrition')
@@ -117,6 +117,7 @@ export default function Nutrition({focus,a,t,uid,storage,onPlanChange}){
  {group(Utensils,t('Nutrition Plan','النظام الغذائي'),<>{text('plan')}<small>{t('Only this text and the files below can be shared. Changes revoke existing plan links. Files upload immediately.','يمكن مشاركة هذا النص والملفات أدناه فقط. تعديلها يلغي روابط النظام السابقة. الملفات تُرفع فورًا.')}</small>{files('plan')}</>)}
  </fieldset>
  </fieldset><div className="nutSave"><span role="status">{message||(dirty?t('Unsaved changes','تعديلات غير محفوظة'):data.updated?new Date(data.updated).toLocaleDateString(t('en-GB','ar-EG')):'')}</span>
+ {dirty&&data.revision<a.nutRevision&&<button type="button" disabled={busy} onClick={async()=>{if(await ask(t('Discard your draft and load the latest values?','تجاهل المسودة وتحميل أحدث القيم؟'))){mark(false);recording(false);setDay(bodyDay());reload(n=>n+1)}}}>{t('Load latest','تحميل الأحدث')}</button>}
  <button type="submit" disabled={busy||!a.perms.manage} className="primary"><Save size={16}/>{busy?t('Saving…','جاري الحفظ…'):t('Save nutrition','حفظ التغذية')}</button></div>
  </form>
 }

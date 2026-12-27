@@ -16,3 +16,14 @@
 .playerHistory li:before{content:'';position:absolute;inset-inline-start:-6px;top:6px;border-radius:50%;width:10px;height:10px;background:var(--blue)}
 .playerHistory small,.playerHistory span{color:var(--sub)}
 .playerHistory button{color:var(--blue);padding:12px}
+
+.playerbanner button.playerStatus{border:1px solid var(--line);min-height:34px;cursor:pointer;vertical-align:middle}
+.playerbanner button.playerStatus:before{display:none}
+.playerStatus i{width:26px;height:16px;background:#c57912;border-radius:16px;padding:3px}
+.playerStatus i:after{display:block;content:'';width:10px;height:10px;background:white;border-radius:50%;transition:transform .16s}
+.playerStatus[aria-checked=true] i{background:#008964}
+.playerStatus[aria-checked=true] i:after{transform:translateX(10px)}
+[dir=rtl] .playerStatus[aria-checked=true] i:after{transform:translateX(-10px)}
+.playerHistory .delta{display:grid;gap:4px;border:1px solid var(--line);border-radius:10px;padding:10px;white-space:pre-wrap;min-width:0}
+.playerHistory .delta bdi{color:var(--fg);overflow-wrap:anywhere}
+.playerHistory .delta summary{cursor:pointer}

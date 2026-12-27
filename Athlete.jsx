@@ -1,3 +1,4 @@
+import {metrics,nutritionText} from './nutrition-fields.mjs'
 import Nutrition from './Nutrition.jsx'
 import {ProfileFields,Injuries,extra,displayValue} from './ProfileFields.jsx'
 import Training from './Training.jsx'
@@ -163,7 +164,7 @@ export function Athlete({destination,options,intent,leave,report,a,data,t,avatar
  return <>
  <div className="playerbanner"><div className="headshot">{portrait(a,avatar)}
  {can.photo&&!offline&&data.storage&&<label title={t('Change photo','تغيير الصورة')}><Camera/><input type="file" disabled={busy} aria-label="Upload portrait" accept="image/jpeg,image/png,image/webp" onChange={photo}/></label>}</div>
- <div><h2>{a.name}</h2><bdi className="playerCode">{a.code}</bdi> <PlayerStatus active={a.active} t={t}/><span>{[bio.number&&'#'+bio.number,bio.position,a.club].filter(Boolean).join(' · ')}</span><small>{t('Coach','المدرب')} · {coach?.name||t('Unassigned','بدون مدرب')}</small></div></div>
+ <div><h2>{a.name}</h2><bdi className="playerCode">{a.code}</bdi> <PlayerStatus active={a.active} t={t} busy={busy||offline} toggle={can.edit?()=>task(()=>api('athletes/'+a.id,{action:'status',version:a.version,revision:a.revision,active:!a.active},data.user.id)):null}/><span>{[bio.number&&'#'+bio.number,bio.position,a.club].filter(Boolean).join(' · ')}</span><small>{t('Coach','المدرب')} · {coach?.name||t('Unassigned','بدون مدرب')}</small></div></div>
  {a.active&&entry!==null&&<form className="inlineResult" onSubmit={record}>
  <h2>{t('Log result','سجّل نتيجة')} · {a.name}</h2>
  <select aria-label={t('Test','الاختبار')} name="test" defaultValue={entry} required>{data.tests.filter(x=>!x.archived).map(x=><option key={x.id} value={x.id}>{x.name} ({x.unit})</option>)}</select>
@@ -210,7 +211,7 @@ export function Athlete({destination,options,intent,leave,report,a,data,t,avatar
  </DetailSection><DetailSection area="football" title={t('Football Information','البيانات الكروية')}>
  {info([...basic.slice(3,5),extra[6],...basic.slice(5,9),...extra.slice(7)],{...a,...bio})}</DetailSection></>}
  {tab===3&&can.nutrition&&<Nutrition focus={destination?.focus} key={a.id} a={a} uid={data.user.id} t={t} storage={data.storage} onPlanChange={()=>resetShare(n=>n+1)}/>}
- {tab===2&&<PlayerHistory key={a.id} id={a.id} t={t} date={date}/>}
+ {tab===2&&<PlayerHistory key={JSON.stringify([a.id,a.stamp,a.logs.length,a.perms])} id={a.id} t={t} date={date}/>}
  {tab===1&&health&&<>{can.medical&&<DetailSection title={t('Medical history','التاريخ الطبي')}>{info(medical,{...health,note:a.note})}</DetailSection>}<DetailSection area="injuries" title={t('Injury History','سجل الإصابات')}>{!health.injuries?.length&&<p>{t('No injuries recorded','لا توجد إصابات مسجلة')}</p>}{!admin&&can.injuries?<CoachInjuries key={a.id+a.revision} {...{a,t,busy,task}} uid={data.user.id}/>:<Injuries heading={false} items={health.injuries} t={t}/>}</DetailSection>{can.medical&&<DetailSection title={t('Medical timeline','السجل الطبي')}>{!health.history?.length&&<p>{t('No events recorded','لا توجد أحداث مسجلة')}</p>}{health.history?.map((h,i)=><div className="eventrow" key={i}><small>{h.date}</small>{h.description}</div>)}</DetailSection>}</>}
  </>}
  </div>
@@ -257,7 +258,8 @@ function PlayerHistory({id,t,date}){
  <b>{t(...(events[r.event]||['PDF report generated','إصدار تقرير PDF']))}</b>
  {r.detail&&<span dir="auto">{r.detail}</span>}
  {r.test&&<span>{r.test} · {r.value} {r.unit}</span>}
- {r.changed&&<span>{r.changed.split(',').map(k=>fields[k]).filter(Boolean).join(' · ')}</span>}
+ {r.changes?.map(c=><Delta key={c.scope+c.field} c={c} fields={fields} t={t}/>)}
+ {!r.changes?.length&&r.changed&&<span>{r.changed.split(',').map(k=>fields[k]).filter(Boolean).join(' · ')}</span>}
  <small>{r.who||'—'} · {date(Number(r.time))} · {new Date(Number(r.time)).toLocaleTimeString(t('en-GB','ar-EG'),{hour:'2-digit',minute:'2-digit'})}</small>
  </li>)}</ol>
  {phase==='loading'?<p role="status">{t('Loading…','جاري التحميل…')}</p>:phase==='error'?<button onClick={load}>{t('Retry loading history','إعادة تحميل السجل')}</button>:more?<button onClick={load}>{t('Show older activity','عرض نشاط أقدم')}</button>:!rows.length&&<p>{t('No activity yet','لا يوجد نشاط بعد')}</p>}
@@ -283,4 +285,23 @@ function CoachInjuries({a,t,busy,task,uid}){
  <div className="line"><button disabled={busy} type="button" onClick={()=>setDraft(null)}>{t('Cancel','إلغاء')}</button>
  <button type="submit" className="primary" disabled={busy}>{t('Save injury','حفظ الإصابة')}</button></div>
  </form>
+}
+
+const labels=[['coach','Coach','المدرب'],['medicalAccess','Medical access','صلاحية البيانات الطبية'],...medical,...metrics,...nutritionText,['filename','File','الملف'],['completed','Completed','المكتملة'],['missed','Missed','الفائتة'],['reason','Reason','السبب'],['notes','Notes','الملاحظات'],['text','Goal','الهدف'],['target','Target','المستهدف'],['test','Test','الاختبار'],['done','Achieved','تحقق الهدف'],['date','Date','التاريخ'],['time','Time','الوقت'],['location','Location','المكان'],['returnDate','Return to play','العودة للعب'],['pain','Pain','الألم'],['mechanism','Mechanism','آلية الإصابة'],['description','Description','الوصف'],['phoneCountry','Phone country','دولة الهاتف']]
+function Delta({c,fields,t}){
+ const label=k=>{
+ if(k==='name'&&c.scope==='injury')return t('Injury','الإصابة')
+ if(k==='injuries'&&c.scope==='injury')return t('Injuries','الإصابات')
+ const spec=labels.find(([key])=>key===k)
+ return spec&&(c.scope==='nutrition'||!fields[k])?t(spec[1],spec[2])+(spec[3]?' ('+spec[3]+')':''):fields[k]||k
+ }
+ const format=v=>{
+ if(typeof v==='boolean')return c.field==='active'?(v?t('Active','نشط'):t('Inactive','غير نشط')):(v?t('Yes','نعم'):t('No','لا'))
+ if(Array.isArray(v))return v.map(format).join(' · ')||'—'
+ if(v&&typeof v==='object')return Object.entries(v).filter(([,x])=>x).map(([k,x])=>label(k)+' · '+format(x)).join(' / ')
+ return String(v??'')||'—'
+ }
+ const before=format(c.before),after=format(c.after)
+ const values=<><span>{t('Before','قبل')} · <bdi>{before}</bdi></span><span>{t('After','بعد')} · <bdi>{after}</bdi></span></>
+ return before.length+after.length>120?<details className="delta"><summary>{label(c.field)}</summary>{values}</details>:<div className="delta"><strong>{label(c.field)}</strong>{values}</div>
 }

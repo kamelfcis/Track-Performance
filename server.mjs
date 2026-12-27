@@ -19,9 +19,9 @@ const secure=origin.startsWith('https://')
 const viewOrigin=origin==='https://trackplayer.abdelrhmanabdelkhalek.com'?'https://view.trackplayer.abdelrhmanabdelkhalek.com':origin
 if(!secure&&(origin!=='http://127.0.0.1:'+port||env.NODE_ENV==='production'))throw Error('HTTPS origin required')
 const token=()=>randomBytes(32).toString('hex'),hash=x=>createHash('sha256').update(x).digest('hex')
-const audit=async(actor,event,target='',subject=null,changed=null,focus=null,changes=null)=>{signal(actor,event,target,changed,focus);return run(
- 'INSERT INTO audit(time,actor,event,target,who,subject,changed,changes) VALUES(?,?,?,?,(SELECT name FROM users WHERE id=?),?,?,?)',
- Date.now(),actor,event,target,actor,subject,changed,changes?.length?JSON.stringify(changes):null)}
+const audit=async(actor,event,target='',subject=null,changed=null,focus=null,changes=null)=>{const row=await one(
+ 'INSERT INTO audit(time,actor,event,target,who,subject,changed,changes) VALUES(?,?,?,?,(SELECT name FROM users WHERE id=?),?,?,?) RETURNING seq',
+ Date.now(),actor,event,target,actor,subject,changed,changes?.length?JSON.stringify(changes):null);signal(actor,event,target,changed,focus,row.seq)}
 function check(ok,status=400){if(!ok)throw Object.assign(Error(),{status})}
 const playerCode=a=>'TP-'+String(a.rowid).padStart(5,'0')
 function str(x,max=100,min=1){check(typeof x==='string'&&x.trim().length>=min&&x.trim().length<=max);return x.trim()}

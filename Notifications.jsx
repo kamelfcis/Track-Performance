@@ -1,8 +1,8 @@
 import React,{useEffect,useRef,useState} from 'react'
-import {Bell,X,CheckCheck,Settings2} from 'lucide-react'
+import {Bell,X,CheckCheck,Settings2,Trash2} from 'lucide-react'
 import {io} from './live/client.js'
 import {api} from './auth.jsx'
-import {notifyUser} from './feedback.jsx'
+import {ask,notifyUser} from './feedback.jsx'
 function captureAlert(id){
  if(!/^[1-9][0-9]{0,17}$/.test(String(id)))return
  sessionStorage.tpAlert=String(id)
@@ -47,7 +47,13 @@ export function Notifications({uid,t,refresh,openPlayer,leave,ar}){
  return()=>{socket.disconnect();clearTimeout(timer);clearInterval(poll);window.removeEventListener('alertsettings',settings)}
  },[uid])
  const post=body=>api('alerts',body,uid)
- async function save(body){if(busy)return;B(true);try{await post(body);await load()}catch{notifyUser(t('Could not save','تعذر الحفظ'))}finally{B(false)}}
+ async function save(body){if(busy)return;B(true);try{await post(body);await load()
+ if(body.action==='clear'){
+ const reg=await navigator.serviceWorker?.getRegistration().catch(()=>null)
+ const shown=await reg?.getNotifications?.().catch(()=>[])
+ for(const notification of shown||[])if(/^tp-\d+$/.test(notification.tag)&&BigInt(notification.tag.slice(3))<=BigInt(body.id))notification.close()
+ }
+ }catch{notifyUser(t('Could not save','تعذر الحفظ'))}finally{B(false)}}
  async function push(){
  if(busy)return
  B(true)
@@ -67,17 +73,16 @@ export function Notifications({uid,t,refresh,openPlayer,leave,ar}){
  const response=await api('alerts?id='+id)
  if(sessionStorage.tpAlert!==id)return
  const item=response.items[0]
- if(!item||!item.athlete){
+ if(!item){
  delete sessionStorage.tpAlert
  show(true);config(false);load()
- if(item)save({action:'read',id})
- else notifyUser(t('This update is no longer available.','التحديث لم يعد متاحًا.'))
+ notifyUser(t('This update is no longer available.','التحديث لم يعد متاحًا.'))
  return
  }
  await refresh()
  if(sessionStorage.tpAlert!==id)return
  delete sessionStorage.tpAlert
- leave(()=>{show(false);openPlayer(item);save({action:'read',id})})
+ leave(()=>{show(false);openPlayer({...item,label:t(...topics[item.kind])});save({action:'read',id})})
  }catch(error){
  if(error.status===401)refresh()
  else notifyUser(t('Reconnect to open this notification.','أعد الاتصال لفتح الإشعار.'))
@@ -102,7 +107,13 @@ export function Notifications({uid,t,refresh,openPlayer,leave,ar}){
  {Object.entries(topics).map(([k,v])=><label key={k}><input type="checkbox" disabled={busy} checked={!data.muted.includes(k)} onChange={()=>save({action:'mute',muted:data.muted.includes(k)?data.muted.filter(x=>x!==k):[...data.muted,k]})}/>{t(...v)}</label>)}</>:<>
  <div className="inboxFilters"><select value={kind} onChange={e=>K(e.target.value)}><option value="">{t('All types','كل الأنواع')}</option>{Object.entries(topics).map(([k,v])=><option key={k} value={k}>{t(...v)}</option>)}</select>
  <select value={author} onChange={e=>A(e.target.value)}><option value="">{t('Everyone','الجميع')}</option>{[...new Map(data.items.map(x=>[x.actor,x.author]))].map(([k,v])=><option key={k} value={k}>{v}</option>)}</select><input type="date" value={day} onChange={e=>D(e.target.value)}/></div>
- {!!unread&&<button disabled={busy} className="link" onClick={()=>save({action:'read',all:true,id:data.items[0].id})}><CheckCheck/>{t('Mark all read','تحديد الكل كمقروء')}</button>}
+ <div className="inboxActions">{!!data.items.length&&<button type="button" disabled={busy} onClick={async()=>{
+ const id=data.items[0].id
+ if(await ask(t('Clear all notifications for your account? Activity history will stay available.','مسح كل إشعارات حسابك؟ سجل النشاط هيفضل موجود.'))){
+ await save({action:'clear',id});K('');A('');D('')
+ }
+ }}><Trash2 size={16}/>{t('Clear all','مسح الكل')}</button>}
+ {!!unread&&<button disabled={busy} className="link" onClick={()=>save({action:'read',all:true,id:data.items[0].id})}><CheckCheck/>{t('Mark all read','تحديد الكل كمقروء')}</button>}</div>
  {!filtered.length&&<p>{t('No notifications','لا توجد إشعارات')}</p>}
  {filtered.map(n=><button key={n.id} className="inboxItem" data-kind={n.kind} data-read={n.seen} onClick={()=>captureAlert(n.id)}>
  <b>{t(...topics[n.kind])} {n.amount>1?'× '+n.amount:''}</b><span>{n.author} {n.player?' · '+n.player:''}</span><small>{new Date(n.stamp).toLocaleString(ar?'ar-EG':'en-GB')}</small></button>)}</>}

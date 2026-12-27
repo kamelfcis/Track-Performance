@@ -18,7 +18,7 @@ export function Catalog({initialArchive=false,data,date,t,people,admin,offline,a
  <div className="catalog">{list.map(x=>{
  const Icon=[Zap,Timer,Shuffle,HeartPulse][x.j%4]
  const count=people.filter(a=>a.logs.some(l=>l.test===x.id)).length
- return <div className="box testcard" key={x.id}>
+ return <div className="box testcard" data-test-id={x.id} key={x.id}>
  <div className="testtitle"><span className={'avatar tone'+x.j%4}><Icon/></span>
  <div><h2>{x.name}</h2><small>{x.unit} · {x.up?t('Higher is better','الأعلى أفضل'):t('Lower is better','الأقل أفضل')}</small></div></div>
  {!offline&&<div className="coverage"><div><span>{t('Players tested','اللاعبون المختبرون')}</span><b>{count} / {people.length}</b></div><div className="meter"><div style={{width:100*count/(people.length||1)+'%'}}/></div></div>}

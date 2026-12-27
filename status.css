@@ -27,3 +27,36 @@
 .playerHistory .delta{display:grid;gap:4px;border:1px solid var(--line);border-radius:10px;padding:10px;white-space:pre-wrap;min-width:0}
 .playerHistory .delta bdi{color:var(--fg);overflow-wrap:anywhere}
 .playerHistory .delta summary{cursor:pointer}
+
+.inboxSheet .inboxActions{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.inboxSheet .inboxActions button{min-height:42px;display:inline-flex;gap:6px;align-items:center;font-size:13px;font-weight:700;padding-inline:8px}
+.inboxSheet .inboxActions button:first-child{color:var(--fg);background:var(--tint);border-radius:12px}
+.alertContext{display:grid;gap:3px;background:var(--tint);border-inline-start:3px solid var(--blue);padding:10px 14px;margin-bottom:10px;border-radius:12px;overflow-wrap:anywhere}
+.alertContext small{color:var(--sub)}
+.tpHighlight{outline:3px solid var(--blue)!important;outline-offset:-2px;box-shadow:0 0 0 5px color-mix(in srgb,var(--blue) 18%,transparent)!important;border-radius:12px}
+@media(prefers-reduced-motion:no-preference){.tpHighlight{animation:tpEmphasis 1s ease-in-out 3}}
+@keyframes tpEmphasis{50%{outline-offset:1px;outline-color:#10bba4}}
+main .box.rosterbox{--gutter:clamp(12px,3.8vw,24px);padding:0;min-width:0}
+.rosterbox>.rosterFilters{margin:0;padding:var(--gutter);gap:clamp(6px,2vw,14px);border-bottom:1px solid var(--line)}
+.rosterbox .rosterFilters button{min-width:0;min-height:86px;gap:6px;grid-template-columns:auto auto;align-content:center;line-height:1.35;padding:10px 2px}
+.rosterbox .rosterFilters strong{font-variant-numeric:tabular-nums;font-size:clamp(19px,4.5vw,26px)}
+.rosterbox .rosterFilters span{text-align:center;font-weight:700;font-size:clamp(12px,2.8vw,14px)}
+main .rosterbox>.line{display:flex;align-items:center;justify-content:space-between;padding:16px var(--gutter);gap:12px;margin:0}
+main .rosterbox>.line h2{margin:0;line-height:1.5;text-align:start}
+main .rosterbox>.row{padding-inline:var(--gutter);text-align:start}
+main .rosterbox>.line .search{min-width:0;max-width:100%;width:min(48%,320px);min-height:44px;margin:0;padding-inline:12px;gap:8px}
+.rosterbox .search input{width:100%;min-width:0}
+.rosterbox .row>span:first-child{min-width:0;gap:10px}
+.rosterbox .row>span:first-child>div{min-width:0;overflow-wrap:anywhere}
+@media(max-width:600px){
+ main .rosterbox>.line{flex-direction:column;align-items:stretch;gap:10px;padding-block:14px}
+ main .rosterbox>.line .search{width:100%}
+ main .rosterbox>.line h2{font-size:17px}
+ .rosterbox .rosterFilters button{min-height:78px;gap:4px}
+ .rosterbox .rosterFilters svg{width:16px}
+}
+@media(max-width:360px){.rosterbox .rosterFilters svg{display:none}.rosterbox .rosterFilters button{grid-template-columns:auto}}
+
+main .rosterbox>.line .search{border:1px solid var(--line);background:var(--bg);border-radius:12px;color:var(--sub)}
+main .rosterbox>.line .search:focus-within{border-color:var(--blue)}
+main .rosterbox>.line .search input{background:transparent;padding-inline:0;border:0;box-shadow:none;outline:none}

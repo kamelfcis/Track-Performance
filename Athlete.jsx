@@ -111,7 +111,7 @@ export function Performance({initialTest,a,t,ts,date,log,chart,remove,correct,bu
  {coords.map(([x,y],i)=><circle key={i} cx={x} cy={y} r={points[i]===active?6:3.5} stroke="var(--card)" strokeWidth="2" fill="currentColor" onClick={()=>pick(points[i].id)}><title>{date(points[i].time)+' · '+points[i].v+' '+unit}</title></circle>)}</svg>
  <div className="axis" dir="ltr"><small>{date(start)}</small><small>{date(rows[0].time)}</small></div></>:<p>{t('Two results are needed to show a trend.','محتاج نتيجتين لعرض تطور الأداء.')}</p>}
  <div className="line"><small>{t('Change since first result in range','التغير من أول نتيجة في الفترة')} · {up?t('Higher is better','الأعلى أفضل'):t('Lower is better','الأقل أفضل')}</small>{log&&!archived&&<button className="primary" onClick={()=>log(a.i,current)}><Plus/>{t('Log result','سجّل نتيجة')}</button>}</div>
- {rows.map((l,k)=><React.Fragment key={l.id||k}><div className="resultLine"><button className={'record '+(l===active?'selected':'')} onClick={()=>pick(l.id)}><span>{date(l.time)} · {new Date(l.time).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}<small>{l.by}</small></span><b>{l.v} {unit}</b></button>{correct&&<button type="button" className="editResult" disabled={busy} aria-label={t('Edit result','تعديل النتيجة')+' '+l.v+' '+unit} onClick={()=>correct(l,unit)}><Pencil size={17}/></button>}{remove&&<button type="button" disabled={busy} className="danger removeResult" aria-label={t('Delete result','حذف النتيجة')+' '+l.v+' '+unit} onClick={()=>remove(l,unit)}><Trash2 size={17}/></button>}</div>{editor?.(l)}</React.Fragment>)}
+ {rows.map((l,k)=><React.Fragment key={l.id||k}><div className="resultLine" data-result-id={l.id}><button className={'record '+(l===active?'selected':'')} onClick={()=>pick(l.id)}><span>{date(l.time)} · {new Date(l.time).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}<small>{l.by}</small></span><b>{l.v} {unit}</b></button>{correct&&<button type="button" className="editResult" disabled={busy} aria-label={t('Edit result','تعديل النتيجة')+' '+l.v+' '+unit} onClick={()=>correct(l,unit)}><Pencil size={17}/></button>}{remove&&<button type="button" disabled={busy} className="danger removeResult" aria-label={t('Delete result','حذف النتيجة')+' '+l.v+' '+unit} onClick={()=>remove(l,unit)}><Trash2 size={17}/></button>}</div>{editor?.(l)}</React.Fragment>)}
  </div></div>
 }
 export function Athlete({destination,options,intent,leave,report,a,data,t,avatar,ts,date,chart,result,admin,offline,task,busy,edit,transfer,close}){
@@ -150,7 +150,7 @@ export function Athlete({destination,options,intent,leave,report,a,data,t,avatar
  const tabs=[t('Performance','الأداء'),t('Details','البيانات'),t('Activity history','سجل النشاط'),...(can.nutrition?[t('Nutrition','التغذية')]:[])]
  React.useEffect(()=>{
  if(intent?.startsWith('log'))log()
- if(intent==='personal'||intent==='medical'){
+ if((intent==='personal'||intent==='medical')&&destination?.focus!=='active'&&destination?.kind!=='photo'){
  const section=document.querySelector('[data-detail="'+(intent==='medical'?'injuries':destination?.focus==='football'?'football':'personal')+'"]')
  if(section){section.open=true;requestAnimationFrame(()=>section.scrollIntoView({block:'start'}))}
  }
@@ -162,6 +162,7 @@ export function Athlete({destination,options,intent,leave,report,a,data,t,avatar
  function photo(e){const file=e.target.files[0];if(file)task(()=>upload(file,a.id,data.user.id));e.target.value=''}
  const info=(fields,values)=><dl className="facts">{fields.map(([k,en,ar])=><div key={k}><dt>{t(en,ar)}</dt><dd>{displayValue(k,values[k],t)||'—'}</dd></div>)}</dl>
  return <>
+ {destination&&<div className="alertContext" role="status"><b>{destination.label} · {destination.author}</b><small>{destination.description||new Date(destination.stamp).toLocaleString(t("en-GB","ar-EG"))}</small></div>}
  <div className="playerbanner"><div className="headshot">{portrait(a,avatar)}
  {can.photo&&!offline&&data.storage&&<label title={t('Change photo','تغيير الصورة')}><Camera/><input type="file" disabled={busy} aria-label="Upload portrait" accept="image/jpeg,image/png,image/webp" onChange={photo}/></label>}</div>
  <div><h2>{a.name}</h2><bdi className="playerCode">{a.code}</bdi> <PlayerStatus active={a.active} t={t} busy={busy||offline} toggle={can.edit?()=>task(()=>api('athletes/'+a.id,{action:'status',version:a.version,revision:a.revision,active:!a.active},data.user.id)):null}/><span>{[bio.number&&'#'+bio.number,bio.position,a.club].filter(Boolean).join(' · ')}</span><small>{t('Coach','المدرب')} · {coach?.name||t('Unassigned','بدون مدرب')}</small></div></div>

@@ -96,15 +96,53 @@ const visible=people.filter(a=>(!status||a.active===(status===1))&&[a.name,a.cod
 useEffect(()=>{if(specialist&&(page===0||page===3))P(1)},[specialist,page])
 const [preset,setPreset]=state(0),[options,setOptions]=state(false),[intent,setIntent]=state('')
 const [returnTo,returnModal]=state('')
-function go(i,start=0){setPreset(start);returnModal('');if(i!==page){filterStatus(0);Q('');window.scrollTo(0,0)}P(i);M('')}
+function go(i,start=0){dest(null);setPreset(start);returnModal('');if(i!==page){filterStatus(0);Q('');window.scrollTo(0,0)}P(i);M('')}
 function child(next){leave(()=>{returnModal(profile);M(next)})}
 const [destination,dest]=state(null)
 function jumpTo(n){
+ if(!n.athlete){
+ const test=n.kind==='test'&&data.tests.find(x=>x.id===n.focus)
+ go(n.kind==='test'&&!specialist?3:1,test?.archived?1:0)
+ dest(n)
+ notifyUser(n.description||n.label+' · '+n.author)
+ return
+ }
  returnModal('');setOptions(false);dest(n);selectPlayer(n.athlete)
  setIntent(({inbody:'body',nutrition:'body',injury:'medical',player:'personal',photo:'personal'})[n.kind]||n.kind)
  M(profile)
  document.querySelector('.profileScroll')?.scrollTo(0,0)
 }
+useEffect(()=>{
+ if(!destination)return
+ const n=destination
+ const key=CSS.escape(String(n.focus||''))
+ let target,tries=0
+ function find(){
+ const q=s=>document.querySelector(s)
+ if(n.kind==='test')return q('[data-test-id="'+key+'"]')||q('.catalogtools')
+ if(!n.athlete)return q('.rosterFilters')
+ if(n.kind==='photo')return q('.playerbanner .headshot')
+ if(n.kind==='player'&&n.focus==='active')return q('.playerbanner .playerStatus')
+ if(n.kind==='player'||n.kind==='injury')return q('.playerSection[open] .playerSectionBody')||q('.playerSection[open]')
+ if(n.kind==='goal'||n.kind==='session')return q('.training .item')||q('.training .period')
+ if(n.kind==='inbody')return q('.nutMetrics [name="'+key+'"]')?.closest('label')||q('.nutMetrics')
+ if(n.kind==='nutrition')return (key==='files'?q('.nutFiles'):q('.nutrition [name="'+key+'"]'))||q('.nutMetrics')
+ if(n.kind==='result')return n.resultId?q('[data-result-id="'+CSS.escape(n.resultId)+'"]')||q('.metrics [aria-pressed=true]'):q('.metrics [aria-pressed=true]')
+ return q('.playerbanner')
+ }
+ const timer=setInterval(()=>{
+ target=find()
+ if(!target&&++tries<35)return
+ clearInterval(timer)
+ if(!target)return
+ const section=target.closest('details')
+ if(section)section.open=true
+ target.classList.add('tpHighlight')
+ target.scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'})
+ },120)
+ const clear=setTimeout(()=>target?.classList.remove('tpHighlight'),6500)
+ return ()=>{clearInterval(timer);clearTimeout(clear);target?.classList.remove('tpHighlight')}
+},[destination])
 function show(i,action=''){dest(null);document.querySelector(".profileScroll")?.scrollTo(0,0);setIntent(action);setOptions(false);I(i);M(profile)}
 function log(i,j=data.tests.findIndex(x=>!x.archived)){if(j<0||data.tests[j]?.archived)return notifyUser(t('No active test available','لا يوجد اختبار متاح'));if(!activePlayers.length)return notifyUser(t('No active players','لا يوجد لاعبون نشطون'));I(i??activePlayers[0].i);T(j);M(add)}
 const avatar=(name,i)=><span className={'avatar tone'+i%4}>{name.split(' ').slice(0,2).map(w=>w[0])}</span>
@@ -157,7 +195,7 @@ return <>
 <div className="line"><h2>{page?[t('All players','كل اللاعبين'),t('Active players','اللاعبون النشطون'),t('Inactive players','اللاعبون غير النشطين')][status]:t('Recent results','أحدث النتائج')}</h2>{page?<label className="search"><Search/><input placeholder={t('Name or Player ID','الاسم أو رقم اللاعب')} value={q} onChange={e=>Q(e.target.value)}/></label>:<button className="link" onClick={()=>go(1)}>{t('All players','كل اللاعبين')}<ArrowRight/></button>}</div>
 <div className="row headings"><span>{t('Player','اللاعب')}</span><span>{t('Coach','المدرب')}</span><span>{t('Latest test','آخر اختبار')}</span><span>{t('Result','النتيجة')}</span><span>{t('Trend','التطور')}</span><span>{t('Date','التاريخ')}</span></div>
 {(visible.map(a=>({...a.logs[0],a}))).map(({a,j,v,time},k)=><button className="row" key={a.id} onClick={()=>show(a.i)}><span className="flex items-center gap-3">{portrait(a,avatar)}<div><b>{a.name}</b><small>{[a.code,a.club].filter(Boolean).join(' · ')}</small></div></span><span>{coaches[a.c]||t('Unassigned','بدون مدرب')}</span><span>{ts[j]?.[0]||'—'}</span><b>{v} {ts[j]?.[1]}</b><span>{chart(a.logs.filter(l=>l.j===j&&l.time<=time),j)}</span><span>{time&&date(time)}</span><ChevronRight/></button>)}
-{!visible.length&&<Empty t={t} search={!!q.trim()||!!status} hint={!people.length&&!canAdd?t('Ask your admin to assign players.','اطلب من المدير إسناد لاعبين.'):''}/>}</div>:page===2?<Coaches {...{data,refresh,people,t,avatar,task,busy,show,create,offline}} assign={i=>{I(i);M(edit)}} issue={url=>{H(url);M(invite)}}/>:<Catalog key={preset} initialArchive={preset===1} {...{data,date,t,people,admin,offline,avatar,log,message}} edit={configure} batch={x=>{choose(x);notice('');M(group)}}/>}
+{!visible.length&&<Empty t={t} search={!!q.trim()||!!status} hint={!people.length&&!canAdd?t('Ask your admin to assign players.','اطلب من المدير إسناد لاعبين.'):''}/>}</div>:page===2?<Coaches {...{data,refresh,people,t,avatar,task,busy,show,create,offline}} assign={i=>{I(i);M(edit)}} issue={url=>{H(url);M(invite)}}/>:<Catalog key={preset+(destination?.kind==="test"?":"+destination.id:"")} initialArchive={preset===1} {...{data,date,t,people,admin,offline,avatar,log,message}} edit={configure} batch={x=>{choose(x);notice('');M(group)}}/>}
 {page===1&&admin&&!offline&&<button className="archiveBtn" disabled={busy} onClick={()=>task(async()=>{setItems(await api('archive'));M(archive)})}>{archive}</button>}{pending&&<footer>{t('Unsynced results or offline','نتائج معلقة أو بدون اتصال')}</footer>}
 </section></main>{!modal&&dock}
 <Dialog.Root open={!!modal} onOpenChange={dismiss}><Dialog.Portal><Dialog.Overlay className="overlay"/><Dialog.Content aria-describedby={undefined} key={modal} onOpenAutoFocus={e=>{if(modal===add){e.preventDefault();e.target.querySelector('[name=value]')?.focus()}}} className={'dialog '+(modal===profile?'profilePage ':'')+([profile,change,newP].includes(modal)?'player':'')}>{modal===profile&&<PlayerTop {...{t,pos,move,connection,setActions:value=>{setOptions(value);document.querySelector(".profileScroll")?.scrollTo(0,0)},actions:options}} total={pool.length} back={()=>dismiss(false)}/>}<div className="line dialogHeading"><Dialog.Title>{modal}</Dialog.Title><Dialog.Close aria-label="Close"><X/></Dialog.Close></div>

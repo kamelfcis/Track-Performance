@@ -22,7 +22,7 @@
   "scripts": {
     "build": "vite build",
     "start": "node --env-file-if-exists=.env server.mjs",
-    "test": "node metrics.test.mjs && node report.test.mjs && node integration.mjs && node settings.test.mjs && node share.test.mjs && node admin.test.mjs && node install.test.mjs && node player-history.test.mjs && node session.test.mjs",
+    "test": "node metrics.test.mjs && node report.test.mjs && node integration.mjs && node settings.test.mjs && node share.test.mjs && node admin.test.mjs && node install.test.mjs && node player-history.test.mjs && node session.test.mjs && node roster-alerts.test.mjs",
     "flags": "node build-flags.mjs"
   },
   "devDependencies": {

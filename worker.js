@@ -25,10 +25,12 @@ self.addEventListener('notificationclick',event=>{
  const tab=tabs.find(c=>{const u=new URL(c.url);return u.origin===self.location.origin&&u.pathname==='/'&&!/^#(view|invite|profile)/.test(u.hash)})
  if(tab){
  try{
- await tab.focus()
  if(id)tab.postMessage({type:'open-alert',id})
+ if(!tab.focused)await tab.focus()
  return
- }catch{}
+ }catch{
+ if(tab.visibilityState==='visible')return
+ }
  }
  return clients.openWindow(url)
  })())

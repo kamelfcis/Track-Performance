@@ -27,6 +27,12 @@ await dispatch('notificationclick',{notification})
 assert.equal(destination,'')
 assert.equal(msg.id,'42')
 assert.equal(msg.type,'open-alert')
+msg=null
+windows[1].focus=async()=>{throw Error('focus unavailable')}
+windows[1].visibilityState='visible'
+await dispatch('notificationclick',{notification})
+assert.equal(msg.id,'42')
+assert.equal(destination,'')
 windows=[]
 await dispatch('notificationclick',{notification:{data:{id:'https://example.org'},close(){}}})
 assert.equal(destination,origin+'/')

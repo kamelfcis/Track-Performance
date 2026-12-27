@@ -434,12 +434,12 @@ try{
 
  await ui.getByText('Details',{exact:true}).click()
  const summaries=ui.locator('.playerSection>summary')
- assert.equal(await summaries.count(),5)
+ assert.deepEqual(await summaries.allTextContents(),['Personal Information','Football Information','Injury History','Medical timeline'])
  assert.equal(await ui.locator('.playerSection[open]').count(),0)
  for(const header of await summaries.all())await header.click()
- assert.equal(await ui.locator('.playerSection[open]').count(),5)
- await summaries.first().press('Enter')
  assert.equal(await ui.locator('.playerSection[open]').count(),4)
+ await summaries.first().press('Enter')
+ assert.equal(await ui.locator('.playerSection[open]').count(),3)
  await ui.locator('.eventrow').filter({hasText:'Ankle injury'}).waitFor()
  const cache=await ui.evaluate(()=>new Promise((resolve,reject)=>{
  const db=indexedDB.open('keyval-store')
@@ -519,6 +519,7 @@ try{
  await ui.waitForSelector('.progressgraph')
  assert.ok(await ui.locator('.dialog').evaluate(el=>el.scrollWidth<=el.clientWidth))
  await ui.locator('.athnav button').nth(1).click()
+ assert.equal(await summaries.filter({hasText:'التاريخ الطبي'}).count(),0)
  await summaries.first().click()
  assert.equal(await ui.locator('.playerSection[open]').count(),1)
  assert.ok(await ui.locator('.dialog').evaluate(el=>el.scrollWidth<=el.clientWidth))

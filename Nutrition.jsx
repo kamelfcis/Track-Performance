@@ -25,7 +25,7 @@ export function SharedPlan({plan,viewer,t}){
  {plan.files.map(f=><FileRow key={f.id} {...{f,t,viewer}}/>)}
  {!plan.text&&!plan.files.length&&<small>{t('No plan yet','لم يُضف نظام بعد')}</small>}</section>
 }
-export default function Nutrition({a,t,uid,storage,onPlanChange}){
+export default function Nutrition({focus,a,t,uid,storage,onPlanChange}){
  const [day,setDay]=useState(bodyDay),[record,recording]=useState(false)
  const path='athletes/'+a.id+'/nutrition'
  const [data,set]=useState(null),[busy,lock]=useState(false),[message,msg]=useState(''),[tick,reload]=useState(0),[dirty,mark]=useState(false)
@@ -44,6 +44,13 @@ export default function Nutrition({a,t,uid,storage,onPlanChange}){
  if(dirty)msg(t('Nutrition changed. Your draft is preserved.','حصل تعديل في التغذية. مسودتك محفوظة في الشاشة.'))
  else reload(n=>n+1)
  },[a.nutRevision])
+ useEffect(()=>{
+ if(!data||!focus)return
+ const root=document.querySelector('.nutrition')
+ const el=focus==='files'?root?.querySelector('.nutFiles'):root?.elements.namedItem(focus)
+ const details=el?.closest?.('details')
+ if(details){details.open=true;requestAnimationFrame(()=>details.scrollIntoView({block:'start'}))}
+ },[!!data,focus])
  if(!data)return <div role="status">{message?<button onClick={()=>reload(tick+1)}>{message} · {t('Retry','إعادة المحاولة')}</button>:t('Loading…','جاري التحميل…')}</div>
  const d=data.details
  const bind=k=>({name:k,value:d[k]??'',onChange:e=>{if(metrics.some(([x])=>x===k))recording(true);set({...data,details:{...d,[k]:e.target.value}});mark(true);msg('')}})

@@ -79,6 +79,7 @@ UPDATE users SET rights='{"injuries":true}'::jsonb || rights WHERE can_injuries=
 CREATE TABLE IF NOT EXISTS specialists(uid TEXT REFERENCES users, athlete TEXT REFERENCES athletes, overrides JSONB DEFAULT '{}', PRIMARY KEY(uid,athlete));
 CREATE INDEX IF NOT EXISTS specialists_by_player ON specialists(athlete);
 CREATE TABLE IF NOT EXISTS alerts(id BIGSERIAL PRIMARY KEY,recipient TEXT REFERENCES users,actor TEXT,kind TEXT,athlete TEXT,stamp BIGINT,seen BOOLEAN DEFAULT FALSE,amount INT DEFAULT 1);
+ALTER TABLE alerts ADD COLUMN IF NOT EXISTS focus TEXT;
 CREATE INDEX IF NOT EXISTS inbox ON alerts(recipient,id DESC);
 ALTER TABLE users ADD COLUMN IF NOT EXISTS muted JSONB DEFAULT '[]';
 CREATE TABLE IF NOT EXISTS devices(endpoint TEXT PRIMARY KEY,uid TEXT REFERENCES users,subscription JSONB);

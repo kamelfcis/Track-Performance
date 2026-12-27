@@ -703,6 +703,23 @@ try{
  await req(secondTeam,nutritionPath,null,403)
  assert.equal((await assigned()).coach,other.id)
  console.log('PASS role, scoped overrides, nutrition-only writes, isolation and revocation')
+ const dbAlerts=await import('./database.mjs')
+ for(const [kind,focus,selector] of [
+ ['injury',null,'[data-detail=injuries][open]'],
+ ['player','football','[data-detail=football][open]'],
+ ['nutrition','plan','.nutrition details[open] [name=plan]'],
+ ['inbody',null,'.nutMetrics'],['result',jump.id,'.record'],
+ ['goal','2025-01-01','.training'],['session','2025-02-01','.training']]){
+ const alert=await dbAlerts.one('INSERT INTO alerts(recipient,actor,kind,athlete,focus,stamp) VALUES(?,?,?,?,?,?) RETURNING id',admin.id,secondTeam.id,kind,sprinter.id,focus,Date.now())
+ const target='alerts?id='+alert.id
+ assert.equal((await req(secondTeam,target)).items.length,0)
+ await ui.goto(origin+'/#alert='+alert.id)
+ await ui.waitForSelector(selector)
+ assert.equal(await ui.innerText('.playerbanner h2'),'Sami Zaki')
+ await ui.click('.goBack')
+ await ui.waitForSelector('.profilePage',{state:'detached'})
+ }
+ console.log('PASS alert routing, seven destinations and recipient isolation')
  await req(admin,'logout',{})
  await req(admin,'state',null,401)
  console.log('PASS offline reload, replay, transfer conflict, permission revocation, logout')

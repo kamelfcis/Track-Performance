@@ -6,8 +6,8 @@ import './training.css'
 
 const day=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')
 const shift=(d,n)=>new Date(d.getFullYear(),d.getMonth(),d.getDate()+n)
-export default function Training({a,data,t,date,weekly}){
- const [anchor,setAnchor]=useState(()=>new Date()),[rows,setRows]=useState(null),[draft,edit]=useState(null)
+export default function Training({focus,a,data,t,date,weekly}){
+ const [anchor,setAnchor]=useState(()=>/^\d{4}-\d\d-\d\d$/.test(focus)?new Date(focus+'T12:00:00'):new Date()),[rows,setRows]=useState(null),[draft,edit]=useState(null)
  const [error,warn]=useState(''),[busy,lock]=useState(false),[tick,reload]=useState(0)
  const year=anchor.getFullYear(),month=anchor.getMonth()
  const first=weekly?shift(anchor,-((anchor.getDay()+1)%7)):new Date(year,month,1)

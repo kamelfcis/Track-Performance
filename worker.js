@@ -6,8 +6,30 @@ self.onfetch=e=>{
  if(u.origin===location.origin&&assets.includes(u.pathname))e.respondWith(caches.open(version).then(async c=>await c.match(u.pathname)||fetch(e.request)))
 }
 
-self.addEventListener('push',e=>e.waitUntil(self.registration.showNotification('TrackPlayer',{body:'New update · لديك تحديث جديد',icon:'/app-192.png',tag:'trackplayer-update'})))
-self.addEventListener('notificationclick',e=>{
- e.notification.close()
- e.waitUntil(clients.matchAll({type:'window',includeUncontrolled:true}).then(w=>w[0]?w[0].focus():clients.openWindow('/')))
+function alertId(value){
+ return /^[1-9][0-9]{0,17}$/.test(String(value))?String(value):''
+}
+self.addEventListener('push',event=>{
+ let id=''
+ try{id=alertId(event.data.json().id)}catch{}
+ event.waitUntil(self.registration.showNotification('TrackPlayer',{
+ body:'New update · لديك تحديث جديد',icon:'/app-192.png',tag:'tp-'+id,data:{id}
+ }))
+})
+self.addEventListener('notificationclick',event=>{
+ const id=alertId(event.notification.data?.id)
+ event.notification.close()
+ event.waitUntil((async()=>{
+ const url=new URL(id?'/#alert='+id:'/',self.location.origin).href
+ const tabs=await clients.matchAll({type:'window',includeUncontrolled:true})
+ const tab=tabs.find(c=>{const u=new URL(c.url);return u.origin===self.location.origin&&u.pathname==='/'&&!/^#(view|invite|profile)/.test(u.hash)})
+ if(tab){
+ try{
+ await tab.focus()
+ if(id)tab.postMessage({type:'open-alert',id})
+ return
+ }catch{}
+ }
+ return clients.openWindow(url)
+ })())
 })

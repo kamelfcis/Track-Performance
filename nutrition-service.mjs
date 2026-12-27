@@ -72,7 +72,7 @@ export function nutritionService({api,check,access,str,audit,r2,bucket}){
  if(history.length)Object.assign(d,history.at(-1).values)
  await run('INSERT INTO nutrition(athlete,details,revision,updated,actor) VALUES(?,?,?,?,?) ON CONFLICT(athlete) DO UPDATE SET details=excluded.details,revision=excluded.revision,updated=excluded.updated,actor=excluded.actor',id,JSON.stringify(d),revision,updated,u.id)
  if((prev?.details.plan||'')!==d.plan)await revoke(id)
- await audit(u.id,'nutrition saved',id,a.name)
+ await audit(u.id,'nutrition saved',id,a.name,null,nutritionText.find(([k])=>(prev?.details[k]||'')!==d[k])?.[0]||'weight')
  return {revision,updated,details:d,history}
  })))
  api.get(base+'/files/:file',async({user:u,params:{id,file:fid}},res)=>{
@@ -100,7 +100,7 @@ export function nutritionService({api,check,access,str,audit,r2,bucket}){
  check(files.length<50&&files.filter(f=>f.purpose==='plan').reduce((n,f)=>n+f.bytes,0)+(q.purpose==='plan'?body.length:0)<=20*1024*1024,413)
  await run('INSERT INTO nutrition_files(id,athlete,filename,mime,bytes,purpose,created,actor) VALUES(?,?,?,?,?,?,?,?)',fid,id,filename,mime,body.length,q.purpose,Date.now(),u.id)
  if(q.purpose==='plan')await revoke(id)
- await audit(u.id,'nutrition upload',id,a.name)
+ await audit(u.id,'nutrition upload',id,a.name,null,q.purpose==='plan'?'plan':'files')
  })
  }catch(e){await r2.send(new DeleteObjectCommand({Bucket:bucket,Key})).catch(()=>audit(u.id,'cleanup',Key));throw e}
  res.json({id:fid,filename,mime,bytes:body.length,purpose:q.purpose})
@@ -114,7 +114,7 @@ export function nutritionService({api,check,access,str,audit,r2,bucket}){
  const f=await one('DELETE FROM nutrition_files WHERE athlete=? AND id=? RETURNING purpose',id,fid)
  check(f,404)
  if(f.purpose==='plan')await revoke(id)
- await audit(u.id,'nutrition removed',id,a.name)
+ await audit(u.id,'nutrition removed',id,a.name,null,f.purpose==='plan'?'plan':'files')
  })
  const Key=key(id,fid)
  await r2.send(new DeleteObjectCommand({Bucket:bucket,Key})).catch(()=>audit(u.id,'cleanup',Key))

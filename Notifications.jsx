@@ -3,6 +3,20 @@ import {Bell,X,CheckCheck,Settings2} from 'lucide-react'
 import {io} from './live/client.js'
 import {api} from './auth.jsx'
 import {notifyUser} from './feedback.jsx'
+function captureAlert(id){
+ if(!/^[1-9][0-9]{0,17}$/.test(String(id)))return
+ sessionStorage.tpAlert=String(id)
+ window.dispatchEvent(new Event('tp-open-alert'))
+}
+function readHash(){
+ const m=location.hash.match(/^#alert=([1-9][0-9]{0,17})$/)
+ if(m){history.replaceState(history.state,'',location.pathname+location.search);captureAlert(m[1])}
+}
+readHash()
+window.addEventListener('hashchange',readHash)
+navigator.serviceWorker?.addEventListener('message',e=>{
+ if(e.data?.type==='open-alert')captureAlert(e.data.id)
+})
 const topics={assignment:['Player assigned','إسناد لاعب'],removed:['Player removed','سحب لاعب'],permissions:['Access updated','تحديث الصلاحيات'],player:['Player updated','تحديث لاعب'],test:['Test updated','تحديث اختبار'],result:['Test results','نتائج الاختبارات'],injury:['Injury update','تحديث الإصابات'],nutrition:['Nutrition update','تحديث التغذية'],inbody:['InBody recorded','قياس InBody'],goal:['Monthly goals','الأهداف الشهرية'],session:['Weekly log','السجل الأسبوعي'],photo:['Player photo','صورة اللاعب']}
 export function Notifications({uid,t,refresh,openPlayer,leave,ar}){
  const [data,set]=useState({items:[],muted:[]}),[open,show]=useState(false),[prefs,config]=useState(false),[online,connect]=useState(false)
@@ -45,6 +59,37 @@ export function Notifications({uid,t,refresh,openPlayer,leave,ar}){
  await post({action:'subscribe',subscription:s.toJSON()});S(s)
  }catch{notifyUser(t('Enable notifications for TrackPlayer in your browser settings.','اسمح بإشعارات TrackPlayer من إعدادات المتصفح.'))}finally{B(false)}
  }
+ const jump=useRef()
+ jump.current=async()=>{
+ const id=sessionStorage.tpAlert
+ if(!id||!navigator.onLine)return
+ try{
+ const response=await api('alerts?id='+id)
+ if(sessionStorage.tpAlert!==id)return
+ const item=response.items[0]
+ if(!item||!item.athlete){
+ delete sessionStorage.tpAlert
+ show(true);config(false);load()
+ if(item)save({action:'read',id})
+ else notifyUser(t('This update is no longer available.','التحديث لم يعد متاحًا.'))
+ return
+ }
+ await refresh()
+ if(sessionStorage.tpAlert!==id)return
+ delete sessionStorage.tpAlert
+ leave(()=>{show(false);openPlayer(item);save({action:'read',id})})
+ }catch(error){
+ if(error.status===401)refresh()
+ else notifyUser(t('Reconnect to open this notification.','أعد الاتصال لفتح الإشعار.'))
+ }
+ }
+ useEffect(()=>{
+ const run=()=>jump.current()
+ window.addEventListener('tp-open-alert',run)
+ window.addEventListener('online',run)
+ run()
+ return ()=>{window.removeEventListener('tp-open-alert',run);window.removeEventListener('online',run)}
+ },[uid])
  const unread=data.items.filter(x=>!x.seen).length
  const filtered=data.items.filter(x=>(!kind||x.kind===kind)&&(!author||author===x.actor)&&(!day||new Date(x.stamp).toLocaleDateString('sv-SE')===day))
  const title=t('Notifications','الإشعارات')
@@ -59,7 +104,7 @@ export function Notifications({uid,t,refresh,openPlayer,leave,ar}){
  <select value={author} onChange={e=>A(e.target.value)}><option value="">{t('Everyone','الجميع')}</option>{[...new Map(data.items.map(x=>[x.actor,x.author]))].map(([k,v])=><option key={k} value={k}>{v}</option>)}</select><input type="date" value={day} onChange={e=>D(e.target.value)}/></div>
  {!!unread&&<button disabled={busy} className="link" onClick={()=>save({action:'read',all:true,id:data.items[0].id})}><CheckCheck/>{t('Mark all read','تحديد الكل كمقروء')}</button>}
  {!filtered.length&&<p>{t('No notifications','لا توجد إشعارات')}</p>}
- {filtered.map(n=><button key={n.id} className="inboxItem" data-kind={n.kind} data-read={n.seen} onClick={()=>{save({action:'read',id:n.id});if(n.athlete)leave(()=>{show(false);openPlayer(n)})}}>
+ {filtered.map(n=><button key={n.id} className="inboxItem" data-kind={n.kind} data-read={n.seen} onClick={()=>captureAlert(n.id)}>
  <b>{t(...topics[n.kind])} {n.amount>1?'× '+n.amount:''}</b><span>{n.author} {n.player?' · '+n.player:''}</span><small>{new Date(n.stamp).toLocaleString(ar?'ar-EG':'en-GB')}</small></button>)}</>}
  </section></div>}</>
 }

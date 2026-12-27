@@ -98,7 +98,14 @@ const [preset,setPreset]=state(0),[options,setOptions]=state(false),[intent,setI
 const [returnTo,returnModal]=state('')
 function go(i,start=0){setPreset(start);returnModal('');if(i!==page){filterStatus(0);Q('');window.scrollTo(0,0)}P(i);M('')}
 function child(next){leave(()=>{returnModal(profile);M(next)})}
-function show(i,action=''){document.querySelector(".profileScroll")?.scrollTo(0,0);setIntent(action);setOptions(false);I(i);M(profile)}
+const [destination,dest]=state(null)
+function jumpTo(n){
+ returnModal('');setOptions(false);dest(n);selectPlayer(n.athlete)
+ setIntent(({inbody:'body',nutrition:'body',injury:'medical',player:'personal',photo:'personal'})[n.kind]||n.kind)
+ M(profile)
+ document.querySelector('.profileScroll')?.scrollTo(0,0)
+}
+function show(i,action=''){dest(null);document.querySelector(".profileScroll")?.scrollTo(0,0);setIntent(action);setOptions(false);I(i);M(profile)}
 function log(i,j=data.tests.findIndex(x=>!x.archived)){if(j<0||data.tests[j]?.archived)return notifyUser(t('No active test available','لا يوجد اختبار متاح'));if(!activePlayers.length)return notifyUser(t('No active players','لا يوجد لاعبون نشطون'));I(i??activePlayers[0].i);T(j);M(add)}
 const avatar=(name,i)=><span className={'avatar tone'+i%4}>{name.split(' ').slice(0,2).map(w=>w[0])}</span>
 const button=(title,fn)=> <button className="primary" onClick={fn}><Plus size={18}/>{title}</button>
@@ -109,7 +116,7 @@ const diff=(ls[0].v-ls[1].v)*(ts[j][2]?1:-1)/ls[1].v*100
 return <span dir="ltr" className={'trend '+(diff<0?'bad':'')}><svg viewBox="0 0 92 32"><polyline points={values.map((v,k)=>[2+k*88/(values.length-1),4+24*(ts[j][2]?max-v:v-min)/(max-min||1)].join(',')).join(' ')} fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinejoin="round" strokeLinecap="round"/></svg>{diff>0?'+':''}{diff.toFixed(1)}%</span>}
 const change=t('Edit player','تعديل اللاعب'),archive=t('Deleted players','اللاعبون المحذوفون')
 const [items,setItems]=state([])
-const close=()=>{setIntent('');returnModal('');M('')}
+const close=()=>{dest(null);setIntent('');returnModal('');M('')}
 const [selected,choose]=state(null),[mode,modeSet]=state(''),[message,notice]=state('')
 const group=t('Group entry','تسجيل جماعي')
 const dirtyGroup=React.useRef(false)
@@ -142,7 +149,7 @@ return <>
 <aside><div className="brand"><img src="/192.png"/><div>AA Performance<small>ABDELRHMAN ABDELKHALEK</small></div></div>
 <nav>{[LayoutDashboard,Users,UserRoundCheck,ClipboardList,FileText,Gear].map((Icon,i)=>((admin||i!==2)&&(!specialist||![0,3].includes(i))&&(i!==4||admin||reports.length>0))&&<button key={i} className={page===i?'active':''} onClick={()=>leave(()=>go(i))}><Icon/>{labels[i]}</button>)}</nav>
 <InstallButton t={t} place="install"/></aside>
-<main><header><img src="/192.png"/><b>{labels[page]}</b><div className="grow"/>{connection}<Notifications {...{uid,t,refresh,leave,ar}} openPlayer={n=>{const a=people.find(x=>x.id===n.athlete);if(a)show(a.i,['inbody','nutrition'].includes(n.kind)?'body':n.kind==='injury'?'medical':n.kind)}}/><button onClick={()=>A(!ar)}>{ar?'EN':'عربي'}</button><button aria-label="Theme" onClick={()=>chooseTheme(dark?'light':'dark')}>{dark?<Sun/>:<Moon/>}</button><AccountMenu user={data.user} t={t} open={prefs=>leave(()=>{go(5);if(prefs)requestAnimationFrame(()=>document.getElementById('preferences')?.scrollIntoView({block:'start'}))})}><AccountImage user={data.user} avatar={avatar}/><div>{data.user.name}<small>{admin?t('Super admin','مدير النظام'):t('Coach','مدرب')}</small></div></AccountMenu></header>
+<main><header><img src="/192.png"/><b>{labels[page]}</b><div className="grow"/>{connection}<Notifications {...{uid,t,refresh,leave,ar}} openPlayer={jumpTo}/><button onClick={()=>A(!ar)}>{ar?'EN':'عربي'}</button><button aria-label="Theme" onClick={()=>chooseTheme(dark?'light':'dark')}>{dark?<Sun/>:<Moon/>}</button><AccountMenu user={data.user} t={t} open={prefs=>leave(()=>{go(5);if(prefs)requestAnimationFrame(()=>document.getElementById('preferences')?.scrollIntoView({block:'start'}))})}><AccountImage user={data.user} avatar={avatar}/><div>{data.user.name}<small>{admin?t('Super admin','مدير النظام'):t('Coach','مدرب')}</small></div></AccountMenu></header>
 <section>
 {page===0?<><article><small>{date(Date.now())}</small><h1>{t('Welcome back, ','أهلًا، ')}{data.user.name.split(' ')[0]}</h1>{!people.length&&canAdd?button(newP,()=>create()):activePlayers.length?button(add,()=>log()):null}</article>
 <Dashboard {...{data,people:people.filter(a=>a.active),t,ar,admin,avatar,show,go,chart,date,offline}}/></>:<div className="line"><h1>{labels[page]}</h1>{page>=4?null:page===2?button(invite,()=>{H('');M(invite)}):page===1&&canAdd?button(newP,()=>create()):page===3&&admin?!offline&&button(newT,()=>configure(null,'create')):activePlayers.length?button(add,()=>log()):null}</div>}
@@ -158,7 +165,7 @@ return <>
 modal===group?<GroupEntry test={selected} {...{t,people:groupPlayers,offline,avatar,result,dirtyGroup}} finish={n=>{dirtyGroup.current=false;close();notice(selected.name+' · '+n+' '+t('saved on device','تم حفظها على الجهاز'));refresh()}}/>:
 modal===invite&&link?<><p>{t('Private one-time link · 24 hours. Share directly with this coach.','رابط خاص لمرة واحدة صالح ليوم واحد. شاركه مع المدرب فقط.')}</p><input readOnly value={link} onFocus={e=>e.target.select()}/><button className="link" onClick={()=>navigator.clipboard.writeText(link)}>{t('Copy','نسخ')}</button></>:
 modal===archive?<Archive {...profileProps} items={items}/>:
-modal===profile&&p.id?<><div className="profileScroll"><Athlete key={p.id+intent+JSON.stringify(p.perms)} {...{intent,options,leave}} report={()=>child(labels[4])} {...profileProps} {...{a:{...p,i:id},offline,avatar,ts,date,result,chart}} edit={()=>{setIntent("");child(change)}} transfer={()=>child(edit)}/></div>{dock}</>:
+modal===profile&&p.id?<><div className="profileScroll"><Athlete destination={destination} key={p.id+intent+JSON.stringify(p.perms)+(destination?.id||"")} {...{intent,options,leave}} report={()=>child(labels[4])} {...profileProps} {...{a:{...p,i:id},offline,avatar,ts,date,result,chart}} edit={()=>{setIntent("");child(change)}} transfer={()=>child(edit)}/></div>{dock}</>:
 modal===change||modal===newP?<AthleteForm startInjury={modal===change&&intent==='injury'} {...profileProps} a={modal===change?p:null} target={target}/>:<form key={modal} onSubmit={save}>
 {modal===add?<>{!people.length&&t('No assigned players','لا يوجد لاعبون مسندون')}<select required aria-label="Player" name="id" defaultValue={p.id}>{activePlayers.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select><select aria-label="Test" name="test" defaultValue={test}>{ts.map(([n,u,,archived],i)=>!archived&&<option key={i} value={i}>{n} ({u})</option>)}</select><input autoFocus inputMode="decimal" required type="number" step="any" min="0.001" name="value" placeholder={t('Result','النتيجة')}/></>:<>
 {modal!==edit&&<input name="name" placeholder={t('Name','الاسم')} required pattern=".*\S.*"/>}

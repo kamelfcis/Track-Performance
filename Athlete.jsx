@@ -82,8 +82,8 @@ export function AthleteForm({startInjury,a,admin,t,data,task,busy,close,target})
  <button type="submit" className="primary" disabled={busy||pending}>{pending?t('Preparing photo…','جارٍ تجهيز الصورة…'):busy?t('Saving…','جارٍ الحفظ…'):t('Save','حفظ')}</button>
  </form>
 }
-export function Performance({a,t,ts,date,log,chart,remove,correct,busy,editor}){
- const [idx,select]=useState(a.logs[0]?.j??ts.findIndex(x=>!x[3])),[range,filter]=useState(0),[chosen,pick]=useState(null)
+export function Performance({initialTest,a,t,ts,date,log,chart,remove,correct,busy,editor}){
+ const [idx,select]=useState(initialTest??a.logs[0]?.j??ts.findIndex(x=>!x[3])),[range,filter]=useState(0),[chosen,pick]=useState(null)
  const current=ts[idx]&&(!ts[idx][3]||a.logs.some(l=>l.j===idx))?idx:ts.findIndex(x=>!x[3])
  if(current<0)return <p>{t('No active tests','لا توجد اختبارات متاحة')}</p>
  const [name,unit,up,archived]=ts[current]
@@ -113,7 +113,7 @@ export function Performance({a,t,ts,date,log,chart,remove,correct,busy,editor}){
  {rows.map((l,k)=><React.Fragment key={l.id||k}><div className="resultLine"><button className={'record '+(l===active?'selected':'')} onClick={()=>pick(l.id)}><span>{date(l.time)} · {new Date(l.time).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}<small>{l.by}</small></span><b>{l.v} {unit}</b></button>{correct&&<button type="button" className="editResult" disabled={busy} aria-label={t('Edit result','تعديل النتيجة')+' '+l.v+' '+unit} onClick={()=>correct(l,unit)}><Pencil size={17}/></button>}{remove&&<button type="button" disabled={busy} className="danger removeResult" aria-label={t('Delete result','حذف النتيجة')+' '+l.v+' '+unit} onClick={()=>remove(l,unit)}><Trash2 size={17}/></button>}</div>{editor?.(l)}</React.Fragment>)}
  </div></div>
 }
-export function Athlete({options,intent,leave,report,a,data,t,avatar,ts,date,chart,result,admin,offline,task,busy,edit,transfer,close}){
+export function Athlete({destination,options,intent,leave,report,a,data,t,avatar,ts,date,chart,result,admin,offline,task,busy,edit,transfer,close}){
  const [entry,openEntry]=useState(null)
  React.useEffect(()=>{if(!a.active)openEntry(null)},[a.active])
  function log(_,j=data.tests.findIndex(x=>!x.archived)){
@@ -142,13 +142,17 @@ export function Athlete({options,intent,leave,report,a,data,t,avatar,ts,date,cha
  })
  }
  const can=a.perms||{performance:true,results:true}
- const [tab,set]=useState(intent==='body'||(!admin&&!can.performance&&can.nutrition)?3:['injury','medical'].includes(intent)||(!admin&&!can.performance)?1:0),[section,choose]=useState(intent==="goal"?1:intent==="session"?2:can.results||can.group?0:can.goals?1:2)
+ const [tab,set]=useState(intent==='body'||(!admin&&!can.performance&&can.nutrition)?3:['personal','injury','medical'].includes(intent)||(!admin&&!can.performance)?1:0),[section,choose]=useState(intent==="goal"?1:intent==="session"?2:can.results||can.group?0:can.goals?1:2)
  const coach=data.coaches[a.c],bio={...a.bio,nationality:countryName(a.bio?.nationality,t('en','ar')),secondaryPosition:positionName(a.bio?.secondaryPosition,t('en','ar')),position:positionName(a.bio?.position,t('en','ar'))},health=a.health
  const actions=!!(admin||can.edit)&&!offline
  const [linkKey,resetShare]=useState(0)
  const tabs=[t('Performance','الأداء'),t('Details','البيانات'),t('Activity history','سجل النشاط'),...(can.nutrition?[t('Nutrition','التغذية')]:[])]
  React.useEffect(()=>{
  if(intent?.startsWith('log'))log()
+ if(intent==='personal'||intent==='medical'){
+ const section=document.querySelector('[data-detail="'+(intent==='medical'?'injuries':destination?.focus==='football'?'football':'personal')+'"]')
+ if(section){section.open=true;requestAnimationFrame(()=>section.scrollIntoView({block:'start'}))}
+ }
  if(intent==='injury'){
  const btn=document.querySelector('.coachInjuries>.primary')
  if(btn){btn.closest('details').open=true;btn.click();requestAnimationFrame(()=>document.querySelector('.coachInjuries input')?.focus())}
@@ -190,7 +194,7 @@ export function Athlete({options,intent,leave,report,a,data,t,avatar,ts,date,cha
  {deleted.map(row=><div className="line" key={row.id}><span>{row.name} · {row.v} {row.unit}<small>{date(row.time)}</small></span>
  <button disabled={busy} onClick={async()=>{if(await ask(t('Restore this result? ','استرجاع النتيجة دي؟ ')+row.name+' · '+row.v+' '+row.unit))task(()=>changeResult(row,'restore'))}}>{t('Restore','استرجاع')}</button></div>)}</div>}
  </div>}
- {section===0?<Performance editor={l=>admin&&draftResult?.id===l.id&&<form className="correctResult" onSubmit={e=>{
+ {section===0?<Performance initialTest={a.logs.find(x=>x.test===destination?.focus)?.j} editor={l=>admin&&draftResult?.id===l.id&&<form className="correctResult" onSubmit={e=>{
  e.preventDefault()
  const v=Number(e.currentTarget.elements.corrected.value)
  if(v!==draftResult.v)task(()=>changeResult(draftResult,'edit',v))
@@ -199,15 +203,15 @@ export function Athlete({options,intent,leave,report,a,data,t,avatar,ts,date,cha
  <label>{t('Correct result','تعديل النتيجة')} · {draftResult.v} {draftResult.unit}
  <input name="corrected" type="number" inputMode="decimal" step="any" min="0.000000001" max="10000000" required autoFocus defaultValue={draftResult.v}/></label>
  <button className="primary" disabled={busy}>{t('Save','حفظ')}</button><button type="button" disabled={busy} onClick={()=>leave(()=>correct(null))}>{t('Cancel','إلغاء')}</button>
- </form>} correct={admin&&!offline?(row,unit)=>correct({...row,unit}):null} remove={admin&&!offline?removeResult:null} busy={busy} {...{a,t,ts,date,log:a.active&&can.results?log:null,chart}}/>:<Training key={a.id+'-'+section} {...{a,t,data,date}} weekly={section===2}/>}
+ </form>} correct={admin&&!offline?(row,unit)=>correct({...row,unit}):null} remove={admin&&!offline?removeResult:null} busy={busy} {...{a,t,ts,date,log:a.active&&can.results?log:null,chart}}/>:<Training focus={destination?.focus} key={a.id+'-'+section} {...{a,t,data,date}} weekly={section===2}/>}
  </>}
- {tab===1&&<><DetailSection title={t('Personal Information','البيانات الشخصية والتواصل')}>
+ {tab===1&&<><DetailSection area="personal" title={t('Personal Information','البيانات الشخصية والتواصل')}>
  {info([['code','Player ID','رقم اللاعب'],basic[0],basic[1],['age','Age','العمر'],extra[0],basic[2],...basic.slice(9,11),...extra.slice(1,6),basic[11]],{...a,...bio,age:age(bio.dob)})}
- </DetailSection><DetailSection title={t('Football Information','البيانات الكروية')}>
+ </DetailSection><DetailSection area="football" title={t('Football Information','البيانات الكروية')}>
  {info([...basic.slice(3,5),extra[6],...basic.slice(5,9),...extra.slice(7)],{...a,...bio})}</DetailSection></>}
- {tab===3&&can.nutrition&&<Nutrition key={a.id} a={a} uid={data.user.id} t={t} storage={data.storage} onPlanChange={()=>resetShare(n=>n+1)}/>}
+ {tab===3&&can.nutrition&&<Nutrition focus={destination?.focus} key={a.id} a={a} uid={data.user.id} t={t} storage={data.storage} onPlanChange={()=>resetShare(n=>n+1)}/>}
  {tab===2&&<PlayerHistory key={a.id} id={a.id} t={t} date={date}/>}
- {tab===1&&health&&<>{can.medical&&<DetailSection title={t('Medical history','التاريخ الطبي')}>{info(medical,{...health,note:a.note})}</DetailSection>}<DetailSection title={t('Injury History','سجل الإصابات')}>{!health.injuries?.length&&<p>{t('No injuries recorded','لا توجد إصابات مسجلة')}</p>}{!admin&&can.injuries?<CoachInjuries key={a.id+a.revision} {...{a,t,busy,task}} uid={data.user.id}/>:<Injuries heading={false} items={health.injuries} t={t}/>}</DetailSection>{can.medical&&<DetailSection title={t('Medical timeline','السجل الطبي')}>{!health.history?.length&&<p>{t('No events recorded','لا توجد أحداث مسجلة')}</p>}{health.history?.map((h,i)=><div className="eventrow" key={i}><small>{h.date}</small>{h.description}</div>)}</DetailSection>}</>}
+ {tab===1&&health&&<>{can.medical&&<DetailSection title={t('Medical history','التاريخ الطبي')}>{info(medical,{...health,note:a.note})}</DetailSection>}<DetailSection area="injuries" title={t('Injury History','سجل الإصابات')}>{!health.injuries?.length&&<p>{t('No injuries recorded','لا توجد إصابات مسجلة')}</p>}{!admin&&can.injuries?<CoachInjuries key={a.id+a.revision} {...{a,t,busy,task}} uid={data.user.id}/>:<Injuries heading={false} items={health.injuries} t={t}/>}</DetailSection>{can.medical&&<DetailSection title={t('Medical timeline','السجل الطبي')}>{!health.history?.length&&<p>{t('No events recorded','لا توجد أحداث مسجلة')}</p>}{health.history?.map((h,i)=><div className="eventrow" key={i}><small>{h.date}</small>{h.description}</div>)}</DetailSection>}</>}
  </>}
  </div>
  </>
@@ -217,8 +221,8 @@ export function Archive({items,data,t,task,busy,close}){
 }
 
 
-function DetailSection({title,children}){
- return <details className="playerSection">
+function DetailSection({title,children,area}){
+ return <details className="playerSection" data-detail={area}>
  <summary><span>{title}</span><ChevronDown size={20} aria-hidden="true"/></summary>
  <div className="playerSectionBody">{children}</div>
  </details>

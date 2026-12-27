@@ -16,18 +16,18 @@ function kindOf(e){
  const k=e.split(' ')[0]
  return types.includes(k)?k:null
 }
-export function signal(actor,event,target,changed){
+export function signal(actor,event,target,changed,focus){
  const kind=kindOf(event)
- if(kind)scope.getStore()?.push({actor,kind,event,target,changed})
+ if(kind)scope.getStore()?.push({actor,kind,event,target,changed,focus})
 }
 function allowed(u,a,k){
  if(u.admin)return true
  if(!a||a.archived||a.coach!==u.id&&!a.overrides)return false
  const p=rights(u,a.coach===u.id?a:{},a.overrides||{})
- return k==='injury'?p.medical||p.injuries:['nutrition','inbody'].includes(k)?p.nutrition:['result','goal','session'].includes(k)?p.performance:true
+ return k==='injury'?p.medical||p.injuries:['nutrition','inbody'].includes(k)?p.nutrition:k==='goal'?p.goals:k==='session'?p.weekly:k==='result'?p.results||p.group:true
 }
-async function deliver(uid,actor,kind,athlete,count=1){
- const row=await one('INSERT INTO alerts(recipient,actor,kind,athlete,stamp,amount) SELECT id,?,?,?,?,? FROM users WHERE id=? AND enabled=1 AND NOT (muted @> ?::jsonb) RETURNING id',actor,kind,athlete,Date.now(),count,uid,JSON.stringify([kind]))
+async function deliver(uid,actor,kind,athlete,count=1,focus=null){
+ const row=await one('INSERT INTO alerts(recipient,actor,kind,athlete,stamp,amount,focus) SELECT id,?,?,?,?,?,? FROM users WHERE id=? AND enabled=1 AND NOT (muted @> ?::jsonb) RETURNING id',actor,kind,athlete,Date.now(),count,focus,uid,JSON.stringify([kind]))
  io?.to(uid).emit('refresh')
  if(!row)return
  io?.to(uid).emit('bell')
@@ -42,14 +42,14 @@ async function publish(list){
  const actor=list[0].actor
  const admins=await all('SELECT id FROM users WHERE admin=1 AND enabled=1')
  const targets=new Map()
- const add=(id,k,a=null)=>{
+ const add=(id,k,a=null,focus=null)=>{
  if(!id||id===actor)return
  const key=id+':'+k
  const x=targets.get(key)
- if(x){x.amount++;if(x.a!==a)x.a=null}
- else targets.set(key,{id,k,a,amount:1})
+ if(x){x.amount++;if(x.focus!==focus)x.focus=null;if(x.a!==a)x.a=null}
+ else targets.set(key,{id,k,a,focus,amount:1})
  }
- for(const {kind:k,event,target,changed} of list){
+ for(const {kind:k,event,target,changed,focus} of list){
  if(k==='permissions'){add(target,k);io?.to(target).emit('refresh');continue}
  if(k==='removed'){add(changed,k);continue}
  if(k==='test'){
@@ -58,17 +58,17 @@ async function publish(list){
  }
  const id=event==='result'?(await one('SELECT athlete FROM results WHERE id=?',target))?.athlete:target
  if(!id)continue
- for(const u of admins)add(u.id,k,id)
+ for(const u of admins)add(u.id,k,id,focus)
  const rows=await all('SELECT u.id,u.rights,u.can_injuries,a.coach,a.medical,a.archived,s.overrides FROM athletes a JOIN users u ON u.enabled=1 AND u.admin=0 LEFT JOIN specialists s ON s.athlete=a.id AND s.uid=u.id WHERE a.id=? AND (u.id=a.coach OR s.uid IS NOT NULL)',id)
  for(const u of rows){
  if(u.archived){add(u.id,'removed');continue}
  if(!allowed(u,u,k))continue
  if(k==='player'&&event==='athlete edit'&&!changed?.includes('active'))io?.to(u.id).emit('refresh')
- else add(u.id,k,id)
+ else add(u.id,k,id,focus)
  }
  }
  io?.to(actor).emit('refresh')
- for(const {id,k,a,amount} of targets.values())await deliver(id,actor,k,a,amount)
+ for(const {id,k,a,amount,focus} of targets.values())await deliver(id,actor,k,a,amount,focus)
 }
 export function track(req,res,next){
  if(req.method!=='POST')return next()
@@ -104,9 +104,11 @@ export async function start(server,origin,sid){
  server.once('close',()=>clearInterval(timer))
 }
 export function inbox(api,check){
- api.get('/alerts',async({user:u},res)=>{
- const rows=await all('SELECT n.id,n.actor,n.kind,n.athlete,n.stamp,n.seen,n.amount,u.name AS author,a.name AS player,a.coach,a.medical,a.archived,s.overrides FROM alerts n LEFT JOIN users u ON u.id=n.actor LEFT JOIN athletes a ON a.id=n.athlete LEFT JOIN specialists s ON s.uid=n.recipient AND s.athlete=a.id WHERE recipient=? AND stamp>? ORDER BY n.id DESC LIMIT 300',u.id,Date.now()-days)
- const visible=rows.filter(x=>!x.athlete||allowed(u,x,x.kind)).map(({coach,medical,overrides,archived,...row})=>({...row,stamp:Number(row.stamp)}))
+ api.get('/alerts',async({user:u,query},res)=>{
+ const id=query.id??null
+ if(id!==null)check(typeof id==='string'&&/^[1-9][0-9]{0,17}$/.test(id))
+ const rows=await all('SELECT n.id,n.focus,n.actor,n.kind,n.athlete,n.stamp,n.seen,n.amount,u.name AS author,a.name AS player,a.coach,a.medical,a.archived,s.overrides FROM alerts n LEFT JOIN users u ON u.id=n.actor LEFT JOIN athletes a ON a.id=n.athlete LEFT JOIN specialists s ON s.uid=n.recipient AND s.athlete=a.id WHERE recipient=? AND stamp>? AND (?::bigint IS NULL OR n.id=?) ORDER BY n.id DESC LIMIT 300',u.id,Date.now()-days,id,id)
+ const visible=rows.filter(x=>!x.athlete||((!id||!x.archived)&&allowed(u,x,x.kind))).map(({coach,medical,overrides,archived,...row})=>({...row,stamp:Number(row.stamp)}))
  res.json({items:visible,publicKey:keys.publicKey,muted:(await one('SELECT muted FROM users WHERE id=?',u.id)).muted})
  })
  api.post('/alerts',async({user:u,body:b},res)=>{

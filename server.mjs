@@ -18,7 +18,7 @@ const secure=origin.startsWith('https://')
 const viewOrigin=origin==='https://trackplayer.abdelrhmanabdelkhalek.com'?'https://view.trackplayer.abdelrhmanabdelkhalek.com':origin
 if(!secure&&(origin!=='http://127.0.0.1:'+port||env.NODE_ENV==='production'))throw Error('HTTPS origin required')
 const token=()=>randomBytes(32).toString('hex'),hash=x=>createHash('sha256').update(x).digest('hex')
-const audit=async(actor,event,target='',subject=null,changed=null)=>{signal(actor,event,target,changed);return run(
+const audit=async(actor,event,target='',subject=null,changed=null,focus=null)=>{signal(actor,event,target,changed,focus);return run(
  'INSERT INTO audit(time,actor,event,target,who,subject,changed) VALUES(?,?,?,?,(SELECT name FROM users WHERE id=?),?,?)',
  Date.now(),actor,event,target,actor,subject,changed)}
 function check(ok,status=400){if(!ok)throw Object.assign(Error(),{status})}
@@ -361,7 +361,7 @@ async function saveResult(u,b,batch=false){
  else{
  check(a.active&&!test.archived,409)
  await run('INSERT INTO results(id,athlete,test,uid,value,time,version,received) VALUES(?,?,?,?,?,?,?,?)',b.id,b.athlete,b.test,u.id,b.v,b.time,b.version,Date.now())
- await audit(u.id,'result',b.id,a.name+' · '+test.name+' · '+b.v+' '+test.unit)
+ await audit(u.id,'result',b.id,a.name+' · '+test.name+' · '+b.v+' '+test.unit,null,b.test)
  }
  return {ok:true}
  })
@@ -483,7 +483,7 @@ api.post('/athletes/:id/training',async({user:u,params:{id},body:b},res)=>res.js
  if(old)await run('UPDATE player_training SET payload=?,day=?,actor=?,updated=?,revision=revision+1 WHERE id=?',JSON.stringify(payload),day,u.id,Date.now(),itemId)
  else await run('INSERT INTO player_training(id,athlete,kind,day,payload,updated,actor) VALUES(?,?,?,?,?,?,?)',itemId,id,kind,day,JSON.stringify(payload),Date.now(),u.id)
  }
- await audit(u.id,kind+' '+(b.action==='remove'?'removed':old?'edited':'added'),id,a.name)
+ await audit(u.id,kind+' '+(b.action==='remove'?'removed':old?'edited':'added'),id,a.name,null,b.action==='remove'?old.day:b.day)
  return {id:itemId}
 })))
 
@@ -666,7 +666,7 @@ api.post('/athletes/:id',async({body:b,user:u,params:{id}},res)=>res.json(await 
  changed=keys.join(',')
  }
  }
- await audit(u.id,'athlete '+b.action,id,(await one('SELECT name FROM athletes WHERE id=?',id)).name,changed)
+ await audit(u.id,'athlete '+b.action,id,(await one('SELECT name FROM athletes WHERE id=?',id)).name,changed,changed?.split(',').some(k=>['club','position','number','foot','secondaryPosition','level','categories','previousClubs','trainingAge','footballObservation'].includes(k))?'football':'personal')
  return {ok:true}
 })))
 api.post('/photo/:id',express.raw({type:'image/jpeg',limit:'2mb'}),async({user:u,body,params},res)=>{
@@ -829,7 +829,7 @@ api.post('/results/:id/:action',async({user,params,body},res)=>res.json(await tr
  const test=await one('SELECT name,unit FROM tests WHERE id=?',r.test)
  await run('DELETE FROM profile_links WHERE athlete=? AND (visibility IS NULL OR visibility::jsonb @> ?::jsonb)',a.id,JSON.stringify(['results']))
  const event={edit:'result edited',restore:'result restored',delete:'result deleted'}[action]
- await audit(user.id,event,a.id,a.name+' · '+test.name+' · '+r.value+(action==='edit'?' → '+value:'')+' '+test.unit+' · '+new Date(r.time).toISOString())
+ await audit(user.id,event,a.id,a.name+' · '+test.name+' · '+r.value+(action==='edit'?' → '+value:'')+' '+test.unit+' · '+new Date(r.time).toISOString(),null,r.test)
  return {ok:true}
 })))
 api.post('/tests',async({body:b,user:u},res)=>res.json(await transaction(async()=>{

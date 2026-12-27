@@ -62,17 +62,18 @@ api.use(async(req,res,next)=>{
 const json=express.json({limit:'16kb'}),profileJSON=express.json({limit:'2mb'})
 api.use((req,res,next)=>req.method==='POST'&&req.path==='/athletes'?next():req.method==='POST'&&/^\/athletes\/[^/]+(?:\/nutrition)?$/.test(req.path)?profileJSON(req,res,next):json(req,res,next))
 const limit=rateLimit({windowMs:600000,limit:30,skipSuccessfulRequests:true,legacyHeaders:false})
+const sessionLifetime=30*24*60*60*1000
 const cookie=secure?'__Host-aa':'aa_session',opts={secure,httpOnly:true,sameSite:'strict',path:'/'}
 const sid=req=>hash((req.headers.cookie||'').split('; ').find(s=>s.startsWith(cookie+'='))?.slice(cookie.length+1)||'')
 async function session(req,res,id,salt){
  const raw=token(),now=Date.now()
- await run('DELETE FROM sessions WHERE expires<=? OR sid=? OR seen<?',now,sid(req),now-1800000)
- check(await run('INSERT INTO sessions SELECT ?,id,?::bigint,?::bigint FROM users WHERE id=? AND enabled=1 AND salt=? AND pw IS NOT NULL',hash(raw),now+28800000,now,id,salt),401)
- res.cookie(cookie,raw,{...opts,maxAge:28800000})
+ await run('DELETE FROM sessions WHERE expires<=? OR sid=? OR (NOT persistent AND seen<?)',now,sid(req),now-1800000)
+ check(await run('INSERT INTO sessions(sid,uid,expires,seen,persistent) SELECT ?,id,?::bigint,?::bigint,TRUE FROM users WHERE id=? AND enabled=1 AND salt=? AND pw IS NOT NULL',hash(raw),now+sessionLifetime,now,id,salt),401)
+ res.cookie(cookie,raw,{...opts,maxAge:sessionLifetime})
  await audit(id,'login')
  const user=await one('SELECT id,name,email,phone,admin,can_add,can_edit,can_injuries,role,rights,avatar FROM users WHERE id=? AND enabled=1',id)
  check(user,401)
- res.json({ok:true,state:await dashboard({...user,expires:now+28800000})})
+ res.json({ok:true,state:await dashboard({...user,expires:now+sessionLifetime})})
 }
 const invited=async b=>await one('SELECT * FROM users WHERE invite=? AND until>? AND enabled=1 AND pw IS NULL',hash(str(b.token)),Date.now())
 async function derive(password,salt){
@@ -116,7 +117,7 @@ api.post('/logout',async(req,res)=>{
 })
 api.post('/touch',async(req,res)=>{
  const now=Date.now()
- check(await run('UPDATE sessions SET seen=? WHERE sid=? AND uid=? AND expires>? AND seen>?',now,sid(req),req.headers['x-user']||'',now,now-1800000),401)
+ check(await run('UPDATE sessions SET seen=? WHERE sid=? AND uid=? AND expires>? AND (persistent OR seen>?)',now,sid(req),req.headers['x-user']||'',now,now-1800000),401)
  res.json({ok:true})
 })
 const validView=' FROM profile_links p JOIN athletes a ON a.id=p.athlete JOIN users u ON p.issuer=u.id WHERE NOT a.archived AND a.version=p.version AND a.revision=p.revision AND u.enabled=1 AND (u.admin=1 OR a.coach=u.id OR EXISTS(SELECT 1 FROM specialists sp WHERE sp.uid=u.id AND sp.athlete=a.id)) AND p.expires>?'
@@ -217,7 +218,7 @@ api.post('/viewer/read',async({body},res)=>{
 })
 api.use(async(req,res,next)=>{
  const s=sid(req),now=Date.now()
- req.user=await one('SELECT id,name,email,phone,admin,can_add,can_edit,can_injuries,role,rights,avatar,expires FROM sessions JOIN users ON users.id=uid WHERE sid=? AND enabled=1 AND pw IS NOT NULL AND expires>? AND seen>?',s,now,now-1800000)
+ req.user=await one('SELECT id,name,email,phone,admin,can_add,can_edit,can_injuries,role,rights,avatar,expires FROM sessions JOIN users ON users.id=uid WHERE sid=? AND enabled=1 AND pw IS NOT NULL AND expires>? AND (persistent OR seen>?)',s,now,now-1800000)
  check(req.user,401)
  if(req.method!=='GET'){check(req.headers['x-user']===req.user.id,403);await run('UPDATE sessions SET seen=? WHERE sid=?',now,s)}
  next()
@@ -427,7 +428,7 @@ async function generateReport(req,res){
  if(plan)for(const f of plan.files)attachments.push(await nutrition.file(id,f.id,true))
  const pdf=await pdfReport({inbody,plan,attachments,training,blocks:profileBlocks(a,view),visibility:view,athlete:view.includes('identity')?{name:a.name,code:playerCode(a)}:{name:lang==='ar'?'لاعب':'Player'},coach:coach?.name??(lang==='ar'?'بدون مدرب':'Unassigned'),photo,lang,from,to,groups:view.includes('results')?groupResults(rows,from,to):[]})
  const now=Date.now()
- check(await one('SELECT uid FROM sessions JOIN users ON users.id=uid WHERE sid=? AND uid=? AND enabled=1 AND expires>? AND seen>?',sid(req),u.id,now,now-1800000),401)
+ check(await one('SELECT uid FROM sessions JOIN users ON users.id=uid WHERE sid=? AND uid=? AND enabled=1 AND expires>? AND (persistent OR seen>?)',sid(req),u.id,now,now-1800000),401)
  const fresh=await access(u,id)
  check(fresh.perms.pdf,403);visibility(view,u,fresh)
  if(inbody)check((fresh.perms.nutrition)&&JSON.stringify(inbody)===JSON.stringify(await nutrition.readings(id,from,to)),409)

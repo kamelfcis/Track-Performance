@@ -46,3 +46,5 @@ Open an athlete and select Share. Admins and the assigned coach can issue or rev
 
 ## Adding players
 The required inputs are the player name, phone region and number. The UI and API use the same libphonenumber-js metadata and normalize valid numbers to E.164. Nationality is independent and optional. Known positions are stored as codes and rendered in English or Arabic. Other positions preserve the supplied text. Existing free-text entries are preserved until changed. Admins can leave players unassigned. Coaches with creation rights can attach a photo at creation and their new players are assigned to them. Replacing an existing photo requires an admin. Deploy player-data.mjs, report-template.mjs, server.mjs, the dependency and the built frontend together.
+
+New staff sessions persist for 30 days from sign-in on the same browser profile. Sign out on shared devices. Legacy sessions retain their original idle and absolute limits. The offline roster and temporary player links have separate lifetimes.

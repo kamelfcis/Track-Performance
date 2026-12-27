@@ -119,7 +119,10 @@ export function Gate({children}){
  }catch(e){
  if(e.status===401||e.status===403)return expire()
  const cached=await get('roster')
- if(!cached||Date.now()>=cached.until||r.uid&&cached.user.id!==r.uid){await expire();return}
+ if(!cached||Date.now()>=cached.until||r.uid&&cached.user.id!==r.uid){
+ if(!r.stop){D(null);E(t('Unable to connect. Retrying…','تعذر الاتصال. بنحاول تاني…'))}
+ return
+ }
  if(r.stop)return
  r.uid=cached.user.id
  const items=await queued(r.uid)
@@ -156,7 +159,7 @@ export function Gate({children}){
  await api('logout',{});await expire();location.replace('/')}catch{E(t('Reconnect to sign out securely.','اتصل بالإنترنت لتسجيل الخروج.'))}
  }
  if(login)return <Login ready={db=>{r.stop=false;r.uid=db?.user.id;C([]);O(false);E('');L(false);D(db);refresh(db)}}/>
- if(!data)return <div className="tpboot" role="status"><img width="72" height="72" src="/app-192.png" alt=""/>TrackPlayer<span/><small>{t("Loading workspace…","جارٍ تحميل البيانات…")}</small></div>
+ if(!data)return <div className="tpboot" role="status"><img width="72" height="72" src="/app-192.png" alt=""/>TrackPlayer<span/><small>{error||t("Loading workspace…","جارٍ تحميل البيانات…")}</small>{error&&<button type="button" onClick={()=>refresh()}>{t('Retry now','حاول الآن')}</button>}</div>
  return <>{offline&&<div className="notice">{t('Offline · limited roster','بدون اتصال · قائمة محدودة')} · {pending} {t('pending','معلقة')}</div>}
  {error&&<div className="notice">{error}</div>}
  {blocked.map(([k,l])=><div key={k} className="notice">{t('Not saved. Access or data changed. Review with the admin.','لم تُحفظ النتيجة. راجع البيانات والصلاحيات مع المدير.')} {data.people.find(a=>a.id===l.athlete)?.name} · {data.tests.find(a=>a.id===l.test)?.name} · {new Date(l.time).toLocaleString()} · {l.v}

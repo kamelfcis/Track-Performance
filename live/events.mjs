@@ -89,10 +89,17 @@ export async function start(server,origin,sid){
  io.use(async(socket,next)=>{
  try{
  const key=sid(socket.request),now=Date.now()
- const row=await one('SELECT uid,expires FROM sessions JOIN users ON uid=users.id WHERE sid=? AND enabled=1 AND expires>? AND seen>?',key,now,now-1800000)
+ const row=await one('SELECT uid,expires FROM sessions JOIN users ON uid=users.id WHERE sid=? AND enabled=1 AND expires>? AND (persistent OR seen>?)',key,now,now-1800000)
  if(!row)return next(Error('expired'))
  socket.data.uid=row.uid
- const timer=setTimeout(()=>socket.disconnect(true),row.expires-now)
+ // A 30-day session exceeds Node's single timeout limit.
+ let timer
+ function scheduleExpiry(){
+ const remaining=row.expires-Date.now()
+ if(remaining<=0){socket.disconnect(true);return}
+ timer=setTimeout(scheduleExpiry,Math.min(remaining,2147483647))
+ }
+ scheduleExpiry()
  socket.once('disconnect',()=>clearTimeout(timer))
  next()
  }catch{next(Error('unavailable'))}

@@ -1,3 +1,4 @@
+import {existsSync} from 'node:fs'
 import {diff,playerDiff,permitted} from './changes.mjs'
 import {track,signal,start,inbox} from './live/events.mjs'
 import {rights,roles,permissions} from './rights.mjs'
@@ -47,6 +48,11 @@ const app=express(),api=express.Router()
 app.disable('x-powered-by')
 app.use(helmet({strictTransportSecurity:secure?undefined:false,contentSecurityPolicy:{directives:{'img-src':["'self'",'data:','blob:'],'upgrade-insecure-requests':secure?[]:null,'frame-ancestors':["'none'"]}}}))
 app.use('/api',api)
+api.get('/health',async(req,res)=>{
+ res.set('Cache-Control','no-store')
+ await one('SELECT 1 FROM users LIMIT 1')
+ res.json({ok:true,version:process.env.TRACKPLAYER_RELEASE||'local',run:process.env.TP_RUN,asset:process.env.TP_ASSET,confirmed:existsSync('.confirmed')})
+})
 api.use(track)
 api.use(async(req,res,next)=>{
  res.set('Cache-Control','no-store')

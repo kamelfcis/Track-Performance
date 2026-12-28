@@ -1,0 +1,72 @@
+name: TrackPlayer production
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-2025
+    timeout-minutes: 25
+    env:
+      TZ: Africa/Cairo
+      CI: 'true'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Install locked dependencies
+        run: |
+          New-Item -ItemType Directory -Force private | Out-Null
+          npx --yes pnpm@11.25.0 install --frozen-lockfile --node-linker=hoisted --ignore-scripts
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm ci --prefix live --ignore-scripts --no-audit --no-fund
+      - name: Build frontend for browser tests
+        run: npm run build
+      - name: Run application and Chrome tests
+        run: npm test
+      - name: Test notification routing
+        run: node notification.test.mjs
+      - name: Check rollback paths
+        run: node deploy/rollout.test.mjs
+      - name: Package tested application
+        run: node deploy/package.mjs
+      - name: Boot isolated package with temporary database
+        run: node deploy/smoke.mjs
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: trackplayer-release
+          path: release.tgz
+          retention-days: 3
+          compression-level: 0
+          if-no-files-found: error
+  deploy:
+    needs: verify
+    environment:
+      name: trackplayer-production
+      url: https://trackplayer.abdelrhmanabdelkhalek.com/
+    permissions:
+      contents: write
+    concurrency:
+      group: trackplayer-production
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 17
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          name: trackplayer-release
+      - name: Sign, deploy and confirm public health
+        env:
+          TP_RELEASE_SIGNING_KEY: ${{ secrets.TP_RELEASE_SIGNING_KEY }}
+        run: node deploy/publish.mjs
+

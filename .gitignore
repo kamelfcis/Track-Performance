@@ -19,3 +19,5 @@ output/
 *.key
 *.env
 *.env.local
+
+release-files/
